@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "152437858277",
+    "project_id": "everpadel-812fb",
+    "storage_bucket": "everpadel-812fb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:152437858277:android:42b33230aae47ededc190c",
+        "android_client_info": {
+          "package_name": "com.foreverpadelsfax.forever_padel"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBUO58hzjbh8qcDHXweMhmlKJirH7T3aVw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
