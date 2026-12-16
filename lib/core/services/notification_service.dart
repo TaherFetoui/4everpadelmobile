@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -13,11 +14,16 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 class NotificationService {
   static bool _initialized = false;
   static final _localNotifications = FlutterLocalNotificationsPlugin();
+  static void Function(int bookingId)? _onOpenMatch;
 
-  static Future<void> initialize(AuthState auth) async {
+  static Future<void> initialize(
+    AuthState auth, {
+    void Function(int bookingId)? onOpenMatch,
+  }) async {
     if (kIsWeb) return;
     if (_initialized) return;
     _initialized = true;
+    _onOpenMatch = onOpenMatch;
 
     try {
       await Firebase.initializeApp();
@@ -31,7 +37,15 @@ class NotificationService {
         requestSoundPermission: true,
       );
       await _localNotifications.initialize(
-        settings: const InitializationSettings(android: androidSettings, iOS: iosSettings),
+        settings: InitializationSettings(android: androidSettings, iOS: iosSettings),
+        onDidReceiveNotificationResponse: (response) {
+          final payload = response.payload;
+          if (payload == null) return;
+          try {
+            final data = jsonDecode(payload);
+            if (data is Map<String, dynamic>) _handleOpenMatch(data);
+          } catch (_) {}
+        },
       );
 
       // Request notification permission from user
@@ -46,21 +60,27 @@ class NotificationService {
           settings.authorizationStatus == AuthorizationStatus.provisional) {
         auth.addListener(() async {
           try {
-            if (auth.can('notifications') && auth.isLoggedIn) {
+            if (auth.isLoggedIn) {
               final t = await messaging.getToken();
               if (t != null) await _registerToken(t, auth.token);
-            } else { await messaging.deleteToken(); }
+            }
           } catch (_) {}
         });
         final token = await messaging.getToken();
-        if (token != null && auth.can('notifications')) {
+        if (token != null && auth.isLoggedIn) {
           await _registerToken(token, auth.token);
         }
 
         // Listen for token refresh
         messaging.onTokenRefresh.listen((newToken) {
-          if (auth.can('notifications')) _registerToken(newToken, auth.token);
+          if (auth.isLoggedIn) _registerToken(newToken, auth.token);
         });
+
+        FirebaseMessaging.onMessageOpenedApp.listen(
+          (message) => _handleOpenMatch(message.data),
+        );
+        final initialMessage = await messaging.getInitialMessage();
+        if (initialMessage != null) _handleOpenMatch(initialMessage.data);
 
         // Handle foreground notifications (show banner alert)
         FirebaseMessaging.onMessage.listen((RemoteMessage message) {
@@ -70,6 +90,7 @@ class NotificationService {
               id: notification.hashCode,
               title: notification.title,
               body: notification.body,
+              payload: jsonEncode(message.data),
               notificationDetails: const NotificationDetails(
                 android: AndroidNotificationDetails(
                   '4ever_padel_channel',
@@ -90,6 +111,12 @@ class NotificationService {
     } catch (e) {
       debugPrint('NotificationService init error: $e');
     }
+  }
+
+  static void _handleOpenMatch(Map<String, dynamic> data) {
+    if (data['type'] != 'open_match') return;
+    final bookingId = int.tryParse('${data['booking_id'] ?? ''}');
+    if (bookingId != null && bookingId > 0) _onOpenMatch?.call(bookingId);
   }
 
   static Future<bool> enableWeb(AuthState auth) async {

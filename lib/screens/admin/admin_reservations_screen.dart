@@ -1,4 +1,5 @@
 import 'admin_booking_payments_screen.dart';
+import 'reservation_delete_confirmation.dart';
 import 'reservation_types.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -85,27 +86,13 @@ class _AdminReservationsScreenState extends State<AdminReservationsScreen> {
     }
   }
 
-  Future<void> _cancel(int id) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.dark,
-        title: Text('ANNULER CETTE RÉSERVATION ?', style: AppTheme.displayFont(size: 26)),
-        content: Text('Cette opération annule le match et restitue le jeton s’il a été utilisé.',
-            style: AppTheme.bodyFont(color: AppColors.muted)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Retour')),
-          PadelButton(label: 'Confirmer l’annulation', danger: true, small: true,
-              onPressed: () => Navigator.pop(ctx, true)),
-        ],
-      ),
-    );
-    if (confirm != true) return;
+  Future<void> _delete(int id) async {
+    if (!await confirmReservationDeletion(context) || !mounted) return;
     try {
       await ApiClient.post('admin.php?action=cancel_booking', {'booking_id': id}, token: widget.auth.token);
       await _load(reset: true);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Réservation annulée.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Réservation supprimée.')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -280,8 +267,8 @@ class _AdminReservationsScreenState extends State<AdminReservationsScreen> {
                   Wrap(spacing: 7, runSpacing: 8, children: [
                     PadelButton(label: 'Paiements', icon: Icons.payments_outlined, secondary: true, small: true,
                         onPressed: () => context.go('/admin/paiement?booking_id=$id')),
-                    if (active) PadelButton(label: 'Annuler', small: true, danger: true,
-                        onPressed: () => _cancel(id)),
+                    if (active) PadelButton(label: 'Supprimer', icon: Icons.delete_outline_rounded,
+                        small: true, danger: true, onPressed: () => _delete(id)),
                   ]),
                 ]),
             ));

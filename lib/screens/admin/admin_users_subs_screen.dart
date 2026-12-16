@@ -5,6 +5,7 @@ import '../../core/services/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/portal_shell.dart';
 import '../../widgets/token_history_panel.dart';
+import '../../widgets/admin_responsive_widgets.dart';
 
 class AdminUsersScreen extends StatefulWidget {
   final AuthState auth;
@@ -289,48 +290,166 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final w = MediaQuery.of(context).size.width;
+    final noTokens = _users.where((user) {
+      return (int.tryParse('${user['reservation_tokens']}') ?? 0) <= 0;
+    }).length;
+    final withCredit = _users.where((user) {
+      return (double.tryParse('${user['token_credit_due']}') ?? 0) > 0;
+    }).length;
     return AdminShell(
       auth: widget.auth, activeRoute: '/admin/utilisateurs', title: 'Clients & Jetons',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const PadelEyebrow('Administration · Portefeuille joueurs'),
-        const SizedBox(height: 10),
-        Wrap(alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.end, spacing: 16, runSpacing: 12, children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Clients & jetons', style: AppTheme.displayFont(size: w >= 750 ? 34 : 26, weight: FontWeight.w700)),
-            Text('Retrouvez un client, consultez son solde ou gérez ses jetons en un clic.',
-              style: AppTheme.bodyFont(size: 12, color: AppColors.muted)),
-          ]),
-          if(widget.auth.isOwner) PadelButton(label: '+ Ajouter un client', icon: Icons.person_add_alt_1_outlined,
-            small: true, onPressed: () => _openUserDialog()),
-        ]),
-        const SizedBox(height: 22),
-        PadelCard(child: LayoutBuilder(builder: (context, constraints) {
-          final compact = constraints.maxWidth < 440;
-          final search = TextField(controller: _searchCtrl,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search),
-              labelText: 'Nom, téléphone ou e-mail',
-              hintText: 'Ex. Mohamed, 26 073 118…'),
-            onChanged: (_) {
-              _debounce?.cancel();
-              _debounce = Timer(const Duration(milliseconds: 380), _load);
-            },
-            onSubmitted: (_) { _debounce?.cancel(); _load(); },
-          );
-          final action = PadelButton(label: 'Rechercher',
-            icon: Icons.search_rounded, small: true, onPressed: _load);
-          return compact
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                search, const SizedBox(height: 10), action,
-              ])
-            : Row(children: [Expanded(child: search),
-                const SizedBox(width: 10), action]);
-        })),
-        const SizedBox(height:12),
-        Wrap(spacing:12,runSpacing:10,children:[
-          SizedBox(width:220,child:DropdownButtonFormField<String>(initialValue:_tokenSort,decoration:const InputDecoration(labelText:'Trier les clients'),items:const [DropdownMenuItem(value:'recent',child:Text('Plus récents')),DropdownMenuItem(value:'desc',child:Text('Jetons décroissants')),DropdownMenuItem(value:'asc',child:Text('Jetons croissants'))],onChanged:(v){setState(()=>_tokenSort=v??'recent');_load();})),
-          SizedBox(width:220,child:DropdownButtonFormField<String>(initialValue:_tokenFilter,decoration:const InputDecoration(labelText:'Filtrer les clients'),items:const [DropdownMenuItem(value:'all',child:Text('Tous')),DropdownMenuItem(value:'zero',child:Text('Sans jetons')),DropdownMenuItem(value:'positive',child:Text('Avec jetons')),DropdownMenuItem(value:'credit',child:Text('Avec crédit à régler'))],onChanged:(v){setState(()=>_tokenFilter=v??'all');_load();})),
-        ]),
+        AdminPageHeader(
+          title: 'Clients & jetons',
+          subtitle:
+              'Retrouvez un client, consultez son solde ou gérez ses jetons.',
+          actions: [
+            if (widget.auth.isOwner)
+              PadelButton(
+                label: '+ Ajouter un client',
+                icon: Icons.person_add_alt_1_outlined,
+                small: true,
+                onPressed: () => _openUserDialog(),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        if (!_loading && _error == null)
+          AdminSummaryCards(
+            items: [
+              AdminSummaryItem(
+                label: 'Clients affichés',
+                value: '${_users.length}',
+                icon: Icons.people_outline,
+              ),
+              AdminSummaryItem(
+                label: 'Sans jetons',
+                value: '$noTokens',
+                icon: Icons.toll_outlined,
+                color: AppColors.muted,
+              ),
+              AdminSummaryItem(
+                label: 'Avec crédit à régler',
+                value: '$withCredit',
+                icon: Icons.payments_outlined,
+                color: AppColors.red,
+              ),
+            ],
+          ),
+        const SizedBox(height: 14),
+        PadelCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final search = TextField(
+                    controller: _searchCtrl,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'Nom, téléphone ou e-mail',
+                      hintText: 'Ex. Mohamed, 26 073 118…',
+                    ),
+                    onChanged: (_) {
+                      _debounce?.cancel();
+                      _debounce = Timer(
+                        const Duration(milliseconds: 380),
+                        _load,
+                      );
+                    },
+                    onSubmitted: (_) {
+                      _debounce?.cancel();
+                      _load();
+                    },
+                  );
+                  final action = PadelButton(
+                    label: 'Rechercher',
+                    icon: Icons.search_rounded,
+                    small: true,
+                    onPressed: _load,
+                  );
+                  if (constraints.maxWidth < 520) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        search,
+                        const SizedBox(height: 10),
+                        action,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: search),
+                      const SizedBox(width: 10),
+                      action,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  SizedBox(
+                    width: 220,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _tokenSort,
+                      decoration:
+                          const InputDecoration(labelText: 'Trier les clients'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'recent',
+                          child: Text('Plus récents'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'desc',
+                          child: Text('Jetons décroissants'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'asc',
+                          child: Text('Jetons croissants'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() => _tokenSort = value ?? 'recent');
+                        _load();
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 220,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _tokenFilter,
+                      decoration:
+                          const InputDecoration(labelText: 'Filtrer les clients'),
+                      items: const [
+                        DropdownMenuItem(value: 'all', child: Text('Tous')),
+                        DropdownMenuItem(
+                          value: 'zero',
+                          child: Text('Sans jetons'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'positive',
+                          child: Text('Avec jetons'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'credit',
+                          child: Text('Avec crédit à régler'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() => _tokenFilter = value ?? 'all');
+                        _load();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         if (!_loading && _error == null && _users.isNotEmpty) ...[
           const SizedBox(height: 12),
           Wrap(spacing: 9, runSpacing: 7, crossAxisAlignment: WrapCrossAlignment.center,
@@ -338,7 +457,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               Icon(Icons.people_outline, size: 17, color: AppColors.gold),
               Text('${_users.length} client(s) affiché(s)',
                 style: AppTheme.bodyFont(size: 12, weight: FontWeight.w800)),
-              Text('Choisissez « Gérer les jetons » ou « Voir les matchs ».',
+              Text('Cette page de résultats · ${_hasMore ? 'plus de clients disponibles' : 'fin de la liste'}.',
                 style: AppTheme.bodyFont(size: 11, color: AppColors.muted)),
             ]),
         ],
@@ -352,16 +471,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           PadelCard(child: Padding(padding: const EdgeInsets.all(20),
               child: Text('Aucun client trouvé. Essayez un autre nom ou téléphone.', style: AppTheme.bodyFont(color: AppColors.muted))))
         else
-          LayoutBuilder(builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 850;
-            return Container(width: double.infinity, decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.line)), padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (wide) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12), child: Row(children: [Expanded(flex: 4, child: _label('CLIENT')), Expanded(flex: 2, child: _label('JETONS')), Expanded(flex: 2, child: _label('CRÉDIT À RÉGLER')), Expanded(flex: 4, child: _label('ACTIONS'))])),
-              for (final raw in _users) ...[
-                Divider(color: AppColors.line, height: 1),
-                _clientRow(Map<String,dynamic>.from(raw), wide),
-              ],
-            ]));
-          }),
+          AdminResponsiveList<Map<String, dynamic>>(
+            items: _users
+                .map((raw) => Map<String, dynamic>.from(raw as Map))
+                .toList(),
+            cardBuilder: _clientCard,
+            wideBuilder: _clientTable,
+          ),
         if (_loadingMore)  Padding(padding: EdgeInsets.all(16),
           child: Center(child: CircularProgressIndicator(color: AppColors.gold))),
         if (_hasMore && !_loading && !_loadingMore) Padding(
@@ -373,6 +489,144 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     );
   }
   Widget _label(String text) => Text(text, style: AppTheme.bodyFont(size: 11, color: AppColors.muted, weight: FontWeight.w700));
+  Widget _clientCard(Map<String, dynamic> user) {
+    final uid = int.tryParse('${user['id']}') ?? 0;
+    final name = '${user['full_name'] ?? ''}';
+    final balance = int.tryParse('${user['reservation_tokens']}') ?? 0;
+    final debt = double.tryParse('${user['token_credit_due']}');
+    final credit = (debt ?? 0) > 0;
+    return PadelCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppColors.gold.withValues(alpha: .12),
+                child: Text(
+                  name.isEmpty ? '?' : name[0].toUpperCase(),
+                  style: AppTheme.bodyFont(
+                    color: AppColors.gold,
+                    weight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.bodyFont(weight: FontWeight.w800),
+                    ),
+                    Text(
+                      '${user['phone'] ?? ''} · ${user['email'] ?? ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.bodyFont(
+                        size: 11,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    _label(user['role'] == 'admin' ? 'Administrateur' : 'Joueur'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              Text(
+                '$balance jetons',
+                style: AppTheme.bodyFont(
+                  size: 16,
+                  color: AppColors.gold,
+                  weight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                debt == null ? '—' : '${debt.toStringAsFixed(3)} DT à régler',
+                style: AppTheme.bodyFont(
+                  color: credit ? AppColors.red : AppColors.muted,
+                  weight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              PadelButton(
+                label: 'Jetons',
+                small: true,
+                icon: Icons.toll_outlined,
+                onPressed: () => _manageTokens(user),
+              ),
+              if (credit)
+                PadelButton(
+                  label: 'Régler',
+                  small: true,
+                  secondary: true,
+                  onPressed: () => _settleCredit(user),
+                ),
+              if (widget.auth.can('reservations'))
+                IconButton(
+                  tooltip: 'Voir les matchs',
+                  icon: Icon(
+                    Icons.calendar_month_outlined,
+                    color: AppColors.gold,
+                  ),
+                  onPressed: () =>
+                      context.go('/admin/reservations?user_id=$uid'),
+                ),
+              if (widget.auth.isOwner && user['role'] != 'admin')
+                IconButton(
+                  tooltip: 'Modifier le client',
+                  icon: Icon(Icons.edit_outlined, color: AppColors.muted),
+                  onPressed: () => _openUserDialog(user),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _clientTable(List<Map<String, dynamic>> users) {
+    return PadelCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(flex: 4, child: _label('CLIENT')),
+                Expanded(flex: 2, child: _label('JETONS')),
+                Expanded(flex: 2, child: _label('CRÉDIT À RÉGLER')),
+                Expanded(flex: 4, child: _label('ACTIONS')),
+              ],
+            ),
+          ),
+          for (final user in users) ...[
+            Divider(color: AppColors.line, height: 1),
+            _clientRow(user, true),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _clientRow(Map<String,dynamic> user, bool wide) {
     final uid = int.tryParse('${user['id']}') ?? 0;
     final name = '${user['full_name'] ?? ''}';
@@ -398,6 +652,7 @@ class AdminSubscriptionsScreen extends StatefulWidget {
 class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
   List<dynamic> _subs = [];
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -406,7 +661,10 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final res = await ApiClient.get('admin.php?action=subscriptions', token: widget.auth.token);
       if (!mounted) return;
@@ -414,9 +672,12 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
         _subs = res['subscriptions'] ?? [];
         _loading = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _error = '$e';
+      });
     }
   }
 
@@ -475,17 +736,348 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
     if (ok == true) await _load();
   }
 
+  Future<void> _cancelSubscription(Map<String, dynamic> subscription) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Annuler cet abonnement ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Retour'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ApiClient.post(
+        'admin.php?action=cancel_subscription',
+        {'id': int.parse('${subscription['id']}')},
+        token: widget.auth.token,
+      );
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  Widget _subscriptionCard(Map<String, dynamic> subscription) {
+    final active = subscription['status'] == 'active';
+    final statusColor = active ? AppColors.green : AppColors.muted;
+    return PadelCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${subscription['full_name']}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.bodyFont(weight: FontWeight.w800),
+                    ),
+                    Text(
+                      '${subscription['plan_name']}',
+                      style: AppTheme.bodyFont(
+                        size: 12,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              _subscriptionStatus(active, statusColor),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              Text(
+                '${subscription['starts_at']} → ${subscription['ends_at']}',
+                style: AppTheme.bodyFont(size: 12),
+              ),
+              Text(
+                '${subscription['price_tnd']} DT · ${subscription['payment_method'] ?? ''}',
+                style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
+              ),
+            ],
+          ),
+          if (active) ...[
+            const SizedBox(height: 10),
+            PadelButton(
+              label: 'Annuler',
+              small: true,
+              danger: true,
+              onPressed: () => _cancelSubscription(subscription),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _subscriptionStatus(bool active, Color color) {
+    final label = active ? 'Actif' : 'Inactif / expiré';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: .35)),
+      ),
+      child: Text(
+        label,
+        style: AppTheme.bodyFont(
+          size: 11,
+          color: color,
+          weight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _subscriptionTable(List<Map<String, dynamic>> subscriptions) {
+    return PadelCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+            child: Row(
+              children: [
+                Expanded(flex: 3, child: _label('CLIENT · FORMULE')),
+                Expanded(flex: 3, child: _label('PÉRIODE · PAIEMENT')),
+                Expanded(flex: 2, child: _label('STATUT')),
+                const SizedBox(width: 105),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          for (final subscription in subscriptions)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${subscription['full_name']}',
+                          style: AppTheme.bodyFont(weight: FontWeight.w700),
+                        ),
+                        Text(
+                          '${subscription['plan_name']}',
+                          style: AppTheme.bodyFont(
+                            size: 11,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${subscription['starts_at']} → ${subscription['ends_at']}',
+                          style: AppTheme.bodyFont(size: 12),
+                        ),
+                        Text(
+                          '${subscription['price_tnd']} DT · ${subscription['payment_method'] ?? ''}',
+                          style: AppTheme.bodyFont(
+                            size: 11,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: _subscriptionStatus(
+                      subscription['status'] == 'active',
+                      subscription['status'] == 'active'
+                          ? AppColors.green
+                          : AppColors.muted,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 105,
+                    child: subscription['status'] == 'active'
+                        ? PadelButton(
+                            label: 'Annuler',
+                            small: true,
+                            danger: true,
+                            onPressed: () =>
+                                _cancelSubscription(subscription),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String text) => Text(
+        text,
+        style: AppTheme.bodyFont(
+          size: 11,
+          color: AppColors.muted,
+          weight: FontWeight.w700,
+        ),
+      );
+
   String _filter = 'all';
   String _query = '';
   Widget build(BuildContext context) {
     Theme.of(context);
     final active = _subs.where((s)=>s['status']=='active').length;
     final shown = _subs.where((s)=>(_filter=='all'||s['status']==_filter)&&('${s['full_name']} ${s['plan_name']}'.toLowerCase().contains(_query.toLowerCase()))).toList();
-    return AdminShell(auth:widget.auth,activeRoute:'/admin/abonnements',title:'Abonnements',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Wrap(alignment:WrapAlignment.spaceBetween,runSpacing:12,crossAxisAlignment:WrapCrossAlignment.center,children:[Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Abonnements',style:AppTheme.displayFont(size:34,weight:FontWeight.w700)),Text('Suivi des adhésions et des échéances',style:AppTheme.bodyFont(color:AppColors.muted))]),PadelButton(label:'Nouvel abonnement',icon:Icons.add,small:true,onPressed:_addSubDialog)]),const SizedBox(height:20),
-      LayoutBuilder(builder:(context,c)=>Wrap(spacing:12,runSpacing:12,children:[for(final item in [('Abonnements affichés',_subs.length,Icons.credit_card),('Actifs',active,Icons.check_circle_outline),('Inactifs / expirés',_subs.length-active,Icons.event_busy_outlined)]) SizedBox(width:c.maxWidth>=650?(c.maxWidth-24)/3:c.maxWidth,child:PadelCard(padding:const EdgeInsets.all(18),child:Row(children:[Icon(item.$3,color:AppColors.gold),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(item.$1,style:AppTheme.bodyFont(size:12,color:AppColors.muted)),Text('${item.$2}',style:AppTheme.displayFont(size:30))]))])))])),const SizedBox(height:20),
-      PadelCard(child:Wrap(spacing:12,runSpacing:12,children:[SizedBox(width:300,child:TextField(decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Rechercher un abonnement'),onChanged:(v)=>setState(()=>_query=v))),ChoiceChip(label:const Text('Tous'),selected:_filter=='all',onSelected:(_)=>setState(()=>_filter='all')),ChoiceChip(label:const Text('Actifs'),selected:_filter=='active',onSelected:(_)=>setState(()=>_filter='active')),ChoiceChip(label:const Text('Inactifs'),selected:_filter=='cancelled',onSelected:(_)=>setState(()=>_filter='cancelled')),IconButton(onPressed:_load,tooltip:'Actualiser',icon:const Icon(Icons.refresh))])),const SizedBox(height:16),
-      if(_loading) const Center(child:CircularProgressIndicator()) else if(shown.isEmpty) PadelCard(child:Text('Aucun abonnement trouvé',style:AppTheme.bodyFont(color:AppColors.muted))) else PadelCard(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[for(final s in shown) ...[Padding(padding:const EdgeInsets.symmetric(vertical:12),child:LayoutBuilder(builder:(context,c){final identity=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${s['full_name']}',style:AppTheme.bodyFont(weight:FontWeight.w800)),Text('${s['plan_name']}',style:AppTheme.bodyFont(size:12,color:AppColors.muted))]);final details=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${s['starts_at']} → ${s['ends_at']}',style:AppTheme.bodyFont(size:12)),Text('${s['price_tnd']} DT · ${s['payment_method']??''}',style:AppTheme.bodyFont(size:12,color:AppColors.muted))]);final status=Text(s['status']=='active'?'Actif':'Inactif / expiré',style:AppTheme.bodyFont(color:s['status']=='active'?AppColors.green:AppColors.muted,weight:FontWeight.w700));final action=s['status']=='active'?PadelButton(label:'Annuler',small:true,danger:true,onPressed:()async{final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Annuler cet abonnement ?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Retour')),TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Confirmer'))]));if(ok!=true||!mounted)return;try{await ApiClient.post('admin.php?action=cancel_subscription',{'id':int.parse('${s['id']}')},token:widget.auth.token);if(mounted)await _load();}catch(e){if(mounted)ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content:Text('$e')));}}):const SizedBox.shrink();return c.maxWidth>=750?Row(children:[Expanded(flex:3,child:identity),Expanded(flex:3,child:details),Expanded(flex:2,child:status),action]):Column(crossAxisAlignment:CrossAxisAlignment.start,children:[identity,const SizedBox(height:8),details,const SizedBox(height:8),Wrap(spacing:12,children:[status,action])]);})),Divider(color:AppColors.line,height:1)]])),
-    ]));
+    return AdminShell(
+      auth: widget.auth,
+      activeRoute: '/admin/abonnements',
+      title: 'Abonnements',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdminPageHeader(
+            title: 'Abonnements',
+            subtitle: 'Suivi des adhésions et des échéances',
+            actions: [
+              PadelButton(
+                label: 'Nouvel abonnement',
+                icon: Icons.add,
+                small: true,
+                onPressed: _addSubDialog,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (!_loading && _error == null)
+            AdminSummaryCards(
+              items: [
+                AdminSummaryItem(
+                  label: 'Abonnements affichés',
+                  value: '${_subs.length}',
+                  icon: Icons.credit_card_outlined,
+                ),
+                AdminSummaryItem(
+                  label: 'Actifs',
+                  value: '$active',
+                  icon: Icons.check_circle_outline,
+                  color: AppColors.green,
+                ),
+                AdminSummaryItem(
+                  label: 'Inactifs / expirés',
+                  value: '${_subs.length - active}',
+                  icon: Icons.event_busy_outlined,
+                  color: AppColors.muted,
+                ),
+              ],
+            ),
+          const SizedBox(height: 14),
+          PadelCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Rechercher un abonnement',
+                  ),
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final item in [
+                      ('all', 'Tous'),
+                      ('active', 'Actifs'),
+                      ('cancelled', 'Inactifs'),
+                    ])
+                      ChoiceChip(
+                        label: Text(item.$2),
+                        selected: _filter == item.$1,
+                        onSelected: (_) =>
+                            setState(() => _filter = item.$1),
+                        selectedColor: AppColors.gold.withValues(alpha: .18),
+                        side: BorderSide(
+                          color: _filter == item.$1
+                              ? AppColors.gold
+                              : AppColors.line,
+                        ),
+                      ),
+                    IconButton(
+                      onPressed: _loading ? null : _load,
+                      tooltip: 'Actualiser',
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (_loading)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: CircularProgressIndicator(color: AppColors.gold),
+              ),
+            )
+          else if (_error != null)
+            PadelCard(
+              child: Row(
+                children: [
+                  Expanded(child: Text('Impossible de charger les abonnements : $_error')),
+                  TextButton(onPressed: _load, child: const Text('Réessayer')),
+                ],
+              ),
+            )
+          else if (shown.isEmpty)
+            PadelCard(
+              child: Text(
+                'Aucun abonnement ne correspond à ces filtres.',
+                style: AppTheme.bodyFont(color: AppColors.muted),
+              ),
+            )
+          else
+            AdminResponsiveList<Map<String, dynamic>>(
+              items: shown
+                  .map((raw) => Map<String, dynamic>.from(raw as Map))
+                  .toList(),
+              cardBuilder: _subscriptionCard,
+              wideBuilder: _subscriptionTable,
+            ),
+        ],
+      ),
+    );
   }
 }

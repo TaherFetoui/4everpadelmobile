@@ -6,6 +6,7 @@ import '../core/config/api_config.dart';
 import '../core/services/api_client.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/portal_shell.dart';
+import '../widgets/admin_responsive_widgets.dart';
 
 class CoachesScreen extends StatefulWidget {
   final AuthState auth;
@@ -47,15 +48,63 @@ class _CoachesScreenState extends State<CoachesScreen> {
     if(session) Text('${item['starts_at']} — ${item['ends_at']}',style:AppTheme.bodyFont(size:12,color:AppColors.muted)),
     if(!session) Text('${item['specialty']??''} · ${item['experience']??''}',style:AppTheme.bodyFont(color:AppColors.muted,size:12)),
     Text('${item[session?'description':'bio']??''}',style:AppTheme.bodyFont(size:13)),
-    if(widget.admin)...[const SizedBox(height:8),Text(session?(flag(item['archived'])?'Archivée':flag(item['published'])?'Publiée':'Brouillon'):(flag(item['active'])?'Actif':'Inactif'),style:AppTheme.bodyFont(size:12,color:AppColors.muted)),Wrap(spacing:8,children:[if(!session||!flag(item['archived']))TextButton.icon(onPressed:()=>edit(session,item),icon:const Icon(Icons.edit_outlined),label:const Text('Modifier')),if(session&&!flag(item['archived']))TextButton.icon(onPressed:()=>archive(item),icon:const Icon(Icons.archive_outlined),label:const Text('Archiver'))])]
+    if(widget.admin)...[const SizedBox(height:8),Text(session?(flag(item['archived'])?'Archivée':flag(item['published'])?'Publiée':'Brouillon'):(flag(item['active'])?'Actif':'Inactif'),style:AppTheme.bodyFont(size:12,color:AppColors.muted)),Wrap(spacing:8,runSpacing:6,children:[if(!session||!flag(item['archived']))PadelButton(label:'Modifier',icon:Icons.edit_outlined,small:true,secondary:true,onPressed:()=>edit(session,item)),if(session&&!flag(item['archived']))PadelButton(label:'Archiver',icon:Icons.archive_outlined,small:true,danger:true,onPressed:()=>archive(item))])]
   ]));
   Widget grid(List<Map<String,dynamic>> items,bool session)=>items.isEmpty?const Padding(padding:EdgeInsets.all(20),child:Text('Aucun élément pour le moment.')):LayoutBuilder(builder:(context,c){final count=c.maxWidth>=1000?3:c.maxWidth>=640?2:1;final width=(c.maxWidth-(count-1)*14)/count;return Wrap(spacing:14,runSpacing:14,children:[for(final item in items)SizedBox(width:width,child:card(item,session))]);});
-  @override
-  Widget build(BuildContext context){final content=Padding(padding:widget.admin?EdgeInsets.zero:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:12,runSpacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(widget.admin?'Gestion des coachs':'Coachs & entraînements',style:AppTheme.displayFont(size:32)),IconButton(onPressed:_load,icon:const Icon(Icons.refresh)),if(widget.admin)PadelButton(label:showSessions?'Nouvelle séance':'Nouveau coach',small:true,icon:Icons.add,onPressed:()=>edit(showSessions))]),
-    const SizedBox(height:12),if(widget.admin)Wrap(spacing:8,children:[ChoiceChip(label:Text('Coachs (${coaches.length})'),selected:!showSessions,onSelected:(_)=>setState(()=>showSessions=false)),ChoiceChip(label:Text('Séances (${sessions.length})'),selected:showSessions,onSelected:(_)=>setState(()=>showSessions=true))]),const SizedBox(height:16),
-    if(loading)const Center(child:CircularProgressIndicator())else if(error!=null)TextButton(onPressed:_load,child:Text('Réessayer · $error'))else if(widget.admin)grid(showSessions?sessions:coaches,showSessions)else ...[Text('Prochaines séances',style:AppTheme.displayFont(size:24)),const SizedBox(height:12),grid(sessions,true),const SizedBox(height:24),Text('Nos coachs',style:AppTheme.displayFont(size:24)),const SizedBox(height:12),grid(coaches,false)]
-  ]));return widget.admin?AdminShell(auth:widget.auth,activeRoute:'/admin/coachs',title:'Coachs',child:content):PortalShell(auth:widget.auth,activeRoute:'/coachs',child:content);}
+  Widget _adminGrid(List<Map<String,dynamic>> items,bool session) {
+    if(items.isEmpty)return PadelCard(child:Text(session?'Aucune séance à afficher.':'Aucun coach à afficher.',style:AppTheme.bodyFont(color:AppColors.muted)));
+    return AdminResponsiveCardGrid(itemCount:items.length,minCardWidth:270,itemBuilder:(_,i)=>card(items[i],session));
+  }
+  Widget _adminContent() {
+    final activeCoaches=coaches.where((c)=>flag(c['active'])).length;
+    final publishedSessions=sessions.where((s)=>flag(s['published'])&&!flag(s['archived'])).length;
+    final visibleItems=showSessions?sessions:coaches;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      AdminPageHeader(title:'Gestion des coachs',subtitle:'Gérez les profils et les séances d’entraînement.',actions:[
+        IconButton(tooltip:'Actualiser',onPressed:loading?null:_load,icon:const Icon(Icons.refresh)),
+        PadelButton(label:showSessions?'Nouvelle séance':'Nouveau coach',icon:Icons.add,small:true,onPressed:()=>edit(showSessions)),
+      ]),
+      const SizedBox(height:16),
+      if(!loading&&error==null)AdminSummaryCards(items:[
+        AdminSummaryItem(label:'Coachs actifs',value:'$activeCoaches / ${coaches.length}',icon:Icons.sports_outlined,color:AppColors.green),
+        AdminSummaryItem(label:'Séances',value:'${sessions.length}',icon:Icons.event_outlined),
+        AdminSummaryItem(label:'Séances publiées',value:'$publishedSessions',icon:Icons.public_outlined,color:AppColors.gold),
+      ]),
+      const SizedBox(height:14),
+      Wrap(spacing:8,runSpacing:8,children:[
+        ChoiceChip(label:Text('Coachs (${coaches.length})'),selected:!showSessions,onSelected:(_)=>setState(()=>showSessions=false)),
+        ChoiceChip(label:Text('Séances (${sessions.length})'),selected:showSessions,onSelected:(_)=>setState(()=>showSessions=true)),
+      ]),
+      const SizedBox(height:12),
+      if(loading)const LinearProgressIndicator()
+      else if(error!=null)PadelCard(child:Row(children:[Expanded(child:Text('Impossible de charger les coachs : $error')),TextButton(onPressed:_load,child:const Text('Réessayer'))]))
+      else _adminGrid(visibleItems,showSessions),
+    ]);
+  }
+  Widget _publicContent() => Padding(
+    padding:const EdgeInsets.all(20),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Wrap(spacing:12,runSpacing:10,crossAxisAlignment:WrapCrossAlignment.center,children:[
+        Text('Coachs & entraînements',style:AppTheme.displayFont(size:32)),
+        IconButton(onPressed:_load,icon:const Icon(Icons.refresh)),
+      ]),
+      const SizedBox(height:16),
+      if(loading)const Center(child:CircularProgressIndicator())
+      else if(error!=null)TextButton(onPressed:_load,child:Text('Réessayer · $error'))
+      else ...[
+        Text('Prochaines séances',style:AppTheme.displayFont(size:24)),
+        const SizedBox(height:12),
+        grid(sessions,true),
+        const SizedBox(height:24),
+        Text('Nos coachs',style:AppTheme.displayFont(size:24)),
+        const SizedBox(height:12),
+        grid(coaches,false),
+      ],
+    ]),
+  );
+  @override Widget build(BuildContext context)=>widget.admin
+      ?AdminShell(auth:widget.auth,activeRoute:'/admin/coachs',title:'Coachs',child:_adminContent())
+      :PortalShell(auth:widget.auth,activeRoute:'/coachs',child:_publicContent());
 }
 class _CoachEditor extends StatefulWidget {
   final bool session;final Map<String,dynamic> item;final List<Map<String,dynamic>> coaches;

@@ -1,5 +1,6 @@
 import 'reservation_closures.dart';
 import 'admin_booking_payments_screen.dart';
+import 'reservation_delete_confirmation.dart';
 import 'reservation_types.dart';
 import 'slot_schedule_edit.dart';
 import 'dart:async';
@@ -27,6 +28,7 @@ class _DashboardState extends State<AdminDashboardScreen> {
   Set<int> hidden={};
   bool movingBooking=false; bool draggingBooking=false;
   bool editingSchedule=false; bool loading=true; String? error; int generation=0; Timer? timer;
+  bool showMobileLegend=false;
   String day(DateTime d)=>DateFormat('yyyy-MM-dd').format(d);
   DateTime get first=>mode=='day'?date:mode=='week'?date.subtract(Duration(days:date.weekday-1)):DateTime(date.year,date.month,1).subtract(Duration(days:DateTime(date.year,date.month,1).weekday-1));
   int get days=>mode=='day'?1:mode=='week'?7:42;
@@ -50,7 +52,73 @@ class _DashboardState extends State<AdminDashboardScreen> {
   }
   Future<void> manageClosures() async {await showReservationClosures(context,token:widget.auth.token,date:date,courts:courts);if(mounted)await load();}
   Future<void> createFromSlot(DateTime d,dynamic s)=>openBooking(d,courtId:id(s['court_id']),startTime:'${s['start']}');
-  void details(dynamic b){showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text('${reservationName(b)}'),content:Text('${reservationLabel(b)} · ${b['court_name']}\n${b['starts_at']} – ${b['ends_at']}\n${b['paid_players']}/${payerCount(b)} réglés\n${b['paid_amount']} / ${b['total_amount_tnd']} TND'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Fermer')),if(widget.auth.can('payments')) FilledButton(onPressed:(){Navigator.pop(ctx);context.go('/admin/paiement?booking_id=${b['id']}');},child:const Text('Paiements'))]));}
+  void details(dynamic b) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${reservationName(b)}'),
+        content: Text(
+          '${reservationLabel(b)} · ${b['court_name']}\n'
+          '${b['starts_at']} – ${b['ends_at']}\n'
+          '${b['paid_players']}/${payerCount(b)} réglés\n'
+          '${b['paid_amount']} / ${b['total_amount_tnd']} TND',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
+          ),
+          if (widget.auth.can('reservations'))
+            TextButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                deleteBooking(b);
+              },
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: const Text('Supprimer'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+            ),
+          if (widget.auth.can('payments'))
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                context.go('/admin/paiement?booking_id=${b['id']}');
+              },
+              child: const Text('Paiements'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> deleteBooking(dynamic booking) async {
+    if (!widget.auth.can('reservations')) return;
+    final bookingId = id(booking['id']);
+    if (bookingId <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Identifiant de réservation invalide.')),
+      );
+      return;
+    }
+    if (!await confirmReservationDeletion(context) || !mounted) return;
+    try {
+      await ApiClient.post(
+        'admin.php?action=cancel_booking',
+        {'booking_id': bookingId},
+        token: widget.auth.token,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Réservation supprimée.')),
+      );
+      await load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Suppression impossible : $e')),
+      );
+    }
+  }
   // Native Flutter drag/drop: shared by the dashboard and reservations calendar.
   Future<void> relocate(dynamic b, DateTime d, int court, String time) async {
     if (!mounted || movingBooking || !widget.auth.can('reservations')) return;
@@ -123,21 +191,96 @@ class _DashboardState extends State<AdminDashboardScreen> {
     builder: (context, candidates, rejected) => DecoratedBox(position: DecorationPosition.foreground,
       decoration: BoxDecoration(border: candidates.isNotEmpty ? Border.all(color: Colors.green, width: 3) : null), child: child),
   );
-  Widget event(dynamic b) => draggableBooking(b, _eventContent(b));
-  Widget _eventContent(dynamic b){final c=(reservationColors[b['reservation_type']]??courtColor(id(b['court_id'])));return Padding(padding:const EdgeInsets.only(bottom:3),child:Material(color:c.withValues(alpha:.13),borderRadius:BorderRadius.circular(5),child:InkWell(onTap:()=>details(b),child:Padding(padding:const EdgeInsets.symmetric(horizontal:5,vertical:5),child:Row(children:[Container(width:3,height:22,color:c),const SizedBox(width:4),Expanded(child:Text('${hour(b)} · T${b['court_id']} ${reservationLabel(b)} · ${reservationName(b)}',maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w600,color:Theme.of(context).brightness==Brightness.dark?Colors.white:c))),Icon(id(b['paid_players'])>=payerCount(b)?Icons.check_circle_outline:Icons.schedule,size:12,color:c)])))));}
+  Widget event(dynamic b) {
+    final card = draggableBooking(b, _eventContent(b));
+    if (!widget.auth.can('reservations') || mode == 'month') return card;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        card,
+        Positioned(
+          top: 0,
+          right: 0,
+          child: IconButton(
+            tooltip: 'Supprimer la réservation',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.black54,
+              foregroundColor: Colors.redAccent,
+            ),
+            onPressed: () => deleteBooking(b),
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _eventContent(dynamic b) {
+    final c = reservationColors[b['reservation_type']] ??
+        courtColor(id(b['court_id']));
+    final reserveDeleteSpace =
+        widget.auth.can('reservations') && mode != 'month' ? 32.0 : 5.0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Material(
+        color: c.withValues(alpha: .13),
+        borderRadius: BorderRadius.circular(5),
+        child: InkWell(
+          onTap: () => details(b),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(5, 5, reserveDeleteSpace, 5),
+            child: Row(
+              children: [
+                Container(width: 3, height: 22, color: c),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    '${hour(b)} · T${b['court_id']} ${reservationLabel(b)} · ${reservationName(b)}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white
+                          : c,
+                    ),
+                  ),
+                ),
+                Icon(
+                  id(b['paid_players']) >= payerCount(b)
+                      ? Icons.check_circle_outline
+                      : Icons.schedule,
+                  size: 12,
+                  color: c,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   Widget cell(DateTime d,{int? court,bool month=false}) => dropDate(d, _cellContent(d,court:court,month:month));
   Widget _cellContent(DateTime d,{int? court,bool month=false}){final items=matches(d,court);final theme=Theme.of(context);return Container(decoration:BoxDecoration(border:Border.all(color:theme.dividerColor.withValues(alpha:.45)),color:day(d)==day(DateTime.now())?const Color(0xff007aff).withValues(alpha:.06):null),padding:const EdgeInsets.all(5),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[if(court==null)InkWell(onTap:(){setState((){date=d;mode='day';});load();},child:Padding(padding:const EdgeInsets.all(3),child:Text(month?'${d.day}':'${['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][d.weekday-1]} ${d.day}',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),...items.take(month?4:100).map(event),if(month&&items.length>4)TextButton(onPressed:(){setState((){date=d;mode='day';});load();},child:Text('+${items.length-4}')),if(!month)TextButton(onPressed:()=>openBooking(d,courtId:court),child:const Text('+ Réserver',style:TextStyle(fontSize:11)))]));}
   @override Widget build(BuildContext context){
-    Theme.of(context); final content=Builder(builder:(context){final theme=Theme.of(context);return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Wrap(spacing:8,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
-      Text('Planning des terrains',style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.5)),
-      if(widget.onShowList!=null)OutlinedButton.icon(onPressed:widget.onShowList,icon:const Icon(Icons.view_list,size:16),label:const Text('Vue liste'),style:OutlinedButton.styleFrom(visualDensity:VisualDensity.compact)),
-      if(widget.auth.can('settings')) OutlinedButton.icon(onPressed:()=>context.go('/admin/reglages'),icon:const Icon(Icons.schedule,size:16),label:const Text('Horaires'),style:OutlinedButton.styleFrom(visualDensity:VisualDensity.compact)),
-      OutlinedButton.icon(onPressed:()=>manageClosures(),icon:const Icon(Icons.event_busy_outlined,size:16),label:const Text('Fermetures')),
-      FilledButton.icon(onPressed:()=>openBooking(date),icon:const Icon(Icons.add,size:17),label:const Text('Créer une réservation'),style:FilledButton.styleFrom(visualDensity:VisualDensity.compact)),
-    ]),const SizedBox(height:6),
-    if(!loading&&error==null) LayoutBuilder(builder:(context,box){final cards=[_metric('Réservations','${bookings.length}',Icons.event_available_outlined),_metric('Créneaux libres','${slots.where((s)=>s['bookable']==true).length}',Icons.calendar_today_outlined),_metric('Matchs réglés','${bookings.where((b)=>id(b['paid_players'])>=payerCount(b)).length}',Icons.payments_outlined),_metric('À régler','${bookings.where((b)=>id(b['paid_players'])<payerCount(b)).length}',Icons.schedule)];final n=box.maxWidth>=760?4:box.maxWidth>=300?2:1;return Wrap(spacing:6,runSpacing:4,children:[for(final card in cards)SizedBox(width:(box.maxWidth-6*(n-1))/n,child:card)]);}),const SizedBox(height:4),
-    Wrap(spacing:4,runSpacing:2,crossAxisAlignment:WrapCrossAlignment.center,children:[
+    final isMobile=MediaQuery.sizeOf(context).width<600;
+    final content=Builder(builder:(context){final theme=Theme.of(context);final metrics=[_metric('Réservations','${bookings.length}',Icons.event_available_outlined),_metric('Créneaux libres','${slots.where((s)=>s['bookable']==true).length}',Icons.calendar_today_outlined),_metric('Matchs réglés','${bookings.where((b)=>id(b['paid_players'])>=payerCount(b)).length}',Icons.payments_outlined),_metric('À régler','${bookings.where((b)=>id(b['paid_players'])<payerCount(b)).length}',Icons.schedule)];return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    if(isMobile)...[
+      Row(children:[Expanded(child:Text('Planning des terrains',style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.5))),FilledButton.icon(onPressed:()=>openBooking(date),icon:const Icon(Icons.add,size:17),label:const Text('Réserver'),style:FilledButton.styleFrom(visualDensity:VisualDensity.compact,padding:const EdgeInsets.symmetric(horizontal:12)))]),
+      const SizedBox(height:10),
+      Wrap(spacing:8,runSpacing:8,children:[if(widget.onShowList!=null)OutlinedButton.icon(onPressed:widget.onShowList,icon:const Icon(Icons.view_list,size:16),label:const Text('Vue liste')),if(widget.auth.can('settings'))OutlinedButton.icon(onPressed:()=>context.go('/admin/reglages'),icon:const Icon(Icons.schedule,size:16),label:const Text('Horaires')),OutlinedButton.icon(onPressed:manageClosures,icon:const Icon(Icons.event_busy_outlined,size:16),label:const Text('Fermetures'))]),
+    ]else Wrap(spacing:8,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[Text('Planning des terrains',style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w800,letterSpacing:-.5)),if(widget.onShowList!=null)OutlinedButton.icon(onPressed:widget.onShowList,icon:const Icon(Icons.view_list,size:16),label:const Text('Vue liste'),style:OutlinedButton.styleFrom(visualDensity:VisualDensity.compact)),if(widget.auth.can('settings'))OutlinedButton.icon(onPressed:()=>context.go('/admin/reglages'),icon:const Icon(Icons.schedule,size:16),label:const Text('Horaires'),style:OutlinedButton.styleFrom(visualDensity:VisualDensity.compact)),OutlinedButton.icon(onPressed:manageClosures,icon:const Icon(Icons.event_busy_outlined,size:16),label:const Text('Fermetures')),FilledButton.icon(onPressed:()=>openBooking(date),icon:const Icon(Icons.add,size:17),label:const Text('Créer une réservation'),style:FilledButton.styleFrom(visualDensity:VisualDensity.compact))]),
+    SizedBox(height:isMobile?10:6),
+    if(!loading&&error==null) LayoutBuilder(builder:(context,box){final n=isMobile?2:box.maxWidth>=760?4:box.maxWidth>=300?2:1;final gap=isMobile?8.0:6.0;return Wrap(spacing:gap,runSpacing:gap,children:[for(final card in metrics)SizedBox(width:(box.maxWidth-gap*(n-1))/n,child:card)]);}),SizedBox(height:isMobile?10:4),
+    if(isMobile)...[
+      SizedBox(width:double.infinity,child:SegmentedButton<String>(segments:const [ButtonSegment(value:'day',label:Text('Jour')),ButtonSegment(value:'week',label:Text('Semaine')),ButtonSegment(value:'month',label:Text('Mois'))],selected:{mode},showSelectedIcon:false,onSelectionChanged:(value){setState(()=>mode=value.first);load();})),
+      const SizedBox(height:6),
+      Row(children:[IconButton(visualDensity:VisualDensity.compact,tooltip:'Précédent',onPressed:()=>move(-1),icon:const Icon(Icons.chevron_left)),Expanded(child:TextButton(onPressed:()async{final d=await showDatePicker(context:context,initialDate:date,firstDate:DateTime(2020),lastDate:DateTime(2050));if(d!=null&&mounted){setState(()=>date=d);load();}},child:Text(mode=='day'?DateFormat('dd/MM/yyyy').format(date):'${DateFormat('dd/MM').format(first)} – ${DateFormat('dd/MM').format(last)}',textAlign:TextAlign.center))),IconButton(visualDensity:VisualDensity.compact,tooltip:'Suivant',onPressed:()=>move(1),icon:const Icon(Icons.chevron_right)),TextButton(onPressed:(){setState(()=>date=DateUtils.dateOnly(DateTime.now()));load();},child:const Text('Aujourd’hui')),IconButton(visualDensity:VisualDensity.compact,tooltip:'Actualiser',onPressed:load,icon:const Icon(Icons.refresh,size:19))]),
+      SizedBox(height:42,child:ListView(scrollDirection:Axis.horizontal,children:[for(final c in courts)Padding(padding:const EdgeInsets.only(right:6),child:FilterChip(label:Text('${c['name']}'),avatar:Icon(Icons.circle,size:10,color:courtColor(id(c['id']))),selected:!hidden.contains(id(c['id'])),visualDensity:VisualDensity.compact,materialTapTargetSize:MaterialTapTargetSize.shrinkWrap,onSelected:(v)=>setState(()=>v?hidden.remove(id(c['id'])):hidden.add(id(c['id'])))))])),
+    ]else Wrap(spacing:4,runSpacing:2,crossAxisAlignment:WrapCrossAlignment.center,children:[
       for(final v in ['day','week','month'])ChoiceChip(label:Text({'day':'Jour','week':'Semaine','month':'Mois'}[v]!),selected:mode==v,visualDensity:VisualDensity.compact,materialTapTargetSize:MaterialTapTargetSize.shrinkWrap,onSelected:(_){setState(()=>mode=v);load();}),
       Row(mainAxisSize:MainAxisSize.min,children:[IconButton(visualDensity:VisualDensity.compact,tooltip:'Précédent',onPressed:()=>move(-1),icon:const Icon(Icons.chevron_left,size:20)),TextButton(onPressed:()async{final d=await showDatePicker(context:context,initialDate:date,firstDate:DateTime(2020),lastDate:DateTime(2050));if(d!=null&&mounted){setState(()=>date=d);load();}},style:TextButton.styleFrom(visualDensity:VisualDensity.compact,padding:const EdgeInsets.symmetric(horizontal:6)),child:Text(mode=='day'?DateFormat('dd/MM/yyyy').format(date):'${DateFormat('dd/MM/yyyy').format(first)} – ${DateFormat('dd/MM/yyyy').format(last)}')),IconButton(visualDensity:VisualDensity.compact,tooltip:'Suivant',onPressed:()=>move(1),icon:const Icon(Icons.chevron_right,size:20))]),
       TextButton(onPressed:(){setState(()=>date=DateUtils.dateOnly(DateTime.now()));load();},style:TextButton.styleFrom(visualDensity:VisualDensity.compact),child:const Text('Aujourd’hui')),IconButton(visualDensity:VisualDensity.compact,tooltip:'Actualiser',onPressed:load,icon:const Icon(Icons.refresh,size:19)),
@@ -160,7 +303,7 @@ class _DashboardState extends State<AdminDashboardScreen> {
       ]))));
     }),
   ]);}); return widget.embedded ? content : AdminShell(auth:widget.auth,activeRoute:'/admin/reservations',title:'Réservations',child:content);}
-  Widget _metric(String label,String value,IconData icon){final theme=Theme.of(context);return Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(10),border:Border.all(color:theme.dividerColor.withValues(alpha:.25))),child:Row(children:[Icon(icon,size:19,color:theme.colorScheme.primary),const SizedBox(width:7),Expanded(child:Text(label,style:theme.textTheme.bodySmall,maxLines:2,overflow:TextOverflow.ellipsis)),const SizedBox(width:4),Text(value,style:theme.textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))]));}
+  Widget _metric(String label,String value,IconData icon){final theme=Theme.of(context);final mobile=MediaQuery.sizeOf(context).width<600;return Container(padding:EdgeInsets.symmetric(horizontal:mobile?12:10,vertical:mobile?11:7),decoration:BoxDecoration(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(mobile?13:10),border:Border.all(color:theme.dividerColor.withValues(alpha:.25))),child:Row(children:[Icon(icon,size:mobile?20:19,color:theme.colorScheme.primary),const SizedBox(width:7),Expanded(child:Text(label,style:theme.textTheme.bodySmall,maxLines:2,overflow:TextOverflow.ellipsis)),const SizedBox(width:4),Text(value,style:theme.textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))]));}
   Widget _dailyTimeline(){
     final theme=Theme.of(context);
     final cs=courts.where((c)=>!hidden.contains(id(c['id']))).toList();
@@ -176,18 +319,24 @@ class _DashboardState extends State<AdminDashboardScreen> {
       return items;
     }).toList();
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Wrap(spacing:12,runSpacing:4,children:[_legend(Icons.add_circle_outline,'Disponible',theme.colorScheme.primary),_legend(Icons.check_circle_outline,'Réglé',const Color(0xff22a06b)),_legend(Icons.schedule,'À régler',const Color(0xffd69b32)),_legend(Icons.block,'Indisponible',theme.colorScheme.onSurfaceVariant),Text('90 min / match',style:theme.textTheme.bodySmall),for(final e in reservationColors.entries)_legend(Icons.circle,reservationLabels[e.key]!,e.value)])),
-      const SizedBox(height:4),
-      LayoutBuilder(builder:(context,b){final width=b.maxWidth<cs.length*210?cs.length*210.0:b.maxWidth;final col=width/cs.length;
-      return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:width,child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        for(int i=0;i<cs.length;i++)SizedBox(width:col,child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:Container(padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(16),border:Border.all(color:theme.dividerColor.withValues(alpha:.35))),child:Column(children:[
-          Row(children:[Icon(Icons.circle,size:10,color:courtColor(id(cs[i]['id']))),const SizedBox(width:8),Expanded(child:Text('${cs[i]['name']}',style:const TextStyle(fontWeight:FontWeight.w700))),Text('${lists[i].length}',style:theme.textTheme.bodySmall)]),const SizedBox(height:6),
-          if(lists[i].isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('Aucun créneau')),
-          for(final item in lists[i])Padding(padding:const EdgeInsets.only(bottom:4),child:SizedBox(width:double.infinity,child:ConstrainedBox(constraints:BoxConstraints(minHeight:MediaQuery.textScalerOf(context).scale(55)),child:item.containsKey('booking')?_bookingTile(item['booking']):_slotTile(item['slot'])))),
-        ]))))
-      ])));}),
+      if(MediaQuery.sizeOf(context).width<600)
+        Card(margin:EdgeInsets.zero,child:ExpansionTile(title:const Text('Statuts et types de match'),leading:const Icon(Icons.info_outline),initiallyExpanded:showMobileLegend,onExpansionChanged:(value)=>setState(()=>showMobileLegend=value),children:[Padding(padding:const EdgeInsets.fromLTRB(16,0,16,14),child:Wrap(spacing:12,runSpacing:8,children:[_legend(Icons.add_circle_outline,'Disponible',theme.colorScheme.primary),_legend(Icons.check_circle_outline,'Réglé',const Color(0xff22a06b)),_legend(Icons.schedule,'À régler',const Color(0xffd69b32)),_legend(Icons.block,'Indisponible',theme.colorScheme.onSurfaceVariant),Text('90 min / match',style:theme.textTheme.bodySmall),for(final e in reservationColors.entries)_legend(Icons.circle,reservationLabels[e.key]!,e.value)]))]))
+      else Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Wrap(spacing:12,runSpacing:4,children:[_legend(Icons.add_circle_outline,'Disponible',theme.colorScheme.primary),_legend(Icons.check_circle_outline,'Réglé',const Color(0xff22a06b)),_legend(Icons.schedule,'À régler',const Color(0xffd69b32)),_legend(Icons.block,'Indisponible',theme.colorScheme.onSurfaceVariant),Text('90 min / match',style:theme.textTheme.bodySmall),for(final e in reservationColors.entries)_legend(Icons.circle,reservationLabels[e.key]!,e.value)])),
+      SizedBox(height:MediaQuery.sizeOf(context).width<600?8:4),
+      LayoutBuilder(builder:(context,b){
+        if(MediaQuery.sizeOf(context).width<600)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[for(int i=0;i<cs.length;i++)Padding(padding:const EdgeInsets.only(bottom:10),child:_courtScheduleCard(cs[i],lists[i],theme,context))]);
+        final width=b.maxWidth<cs.length*210?cs.length*210.0:b.maxWidth;final col=width/cs.length;
+        return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:width,child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          for(int i=0;i<cs.length;i++)SizedBox(width:col,child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:Container(padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(16),border:Border.all(color:theme.dividerColor.withValues(alpha:.35))),child:Column(children:[
+            Row(children:[Icon(Icons.circle,size:10,color:courtColor(id(cs[i]['id']))),const SizedBox(width:8),Expanded(child:Text('${cs[i]['name']}',style:const TextStyle(fontWeight:FontWeight.w700))),Text('${lists[i].length}',style:theme.textTheme.bodySmall)]),const SizedBox(height:6),
+            if(lists[i].isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('Aucun créneau')),
+            for(final item in lists[i])Padding(padding:const EdgeInsets.only(bottom:4),child:SizedBox(width:double.infinity,child:ConstrainedBox(constraints:BoxConstraints(minHeight:MediaQuery.textScalerOf(context).scale(55)),child:item.containsKey('booking')?_bookingTile(item['booking']):_slotTile(item['slot'])))),
+          ]))))
+        ])));
+      }),
     ]);
   }
+  Widget _courtScheduleCard(dynamic court,List<Map<String,dynamic>> items,ThemeData theme,BuildContext context)=>Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:theme.colorScheme.surface,borderRadius:BorderRadius.circular(16),border:Border.all(color:theme.dividerColor.withValues(alpha:.35))),child:Column(children:[Row(children:[Icon(Icons.circle,size:10,color:courtColor(id(court['id']))),const SizedBox(width:8),Expanded(child:Text('${court['name']}',style:theme.textTheme.titleSmall?.copyWith(fontWeight:FontWeight.w700))),Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:4),decoration:BoxDecoration(color:theme.colorScheme.primary.withValues(alpha:.12),borderRadius:BorderRadius.circular(20)),child:Text('${items.length}',style:theme.textTheme.labelMedium?.copyWith(fontWeight:FontWeight.w700)))]),const SizedBox(height:8),if(items.isEmpty)const Padding(padding:EdgeInsets.all(12),child:Text('Aucun créneau')),for(final item in items)Padding(padding:const EdgeInsets.only(bottom:6),child:SizedBox(width:double.infinity,child:ConstrainedBox(constraints:BoxConstraints(minHeight:MediaQuery.textScalerOf(context).scale(55)),child:item.containsKey('booking')?_bookingTile(item['booking']):_slotTile(item['slot']))))]));
   Widget _legend(IconData icon,String title,Color color)=>Row(mainAxisSize:MainAxisSize.min,children:[Icon(icon,size:15,color:color),const SizedBox(width:5),Text(title,style:const TextStyle(fontSize:12))]);
   Future<void> editSlot(dynamic s) async {
     if(editingSchedule)return;

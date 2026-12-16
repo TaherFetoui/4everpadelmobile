@@ -1,4 +1,5 @@
 import 'admin_booking_payments_screen.dart';
+import 'reservation_delete_confirmation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -147,30 +148,14 @@ class _AdminReservationsCalendarState extends State<AdminReservationsCalendar> {
     if (chosen != null) _selectDay(chosen);
   }
 
-  Future<void> _cancelBooking(int id) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.dark,
-        title: Text('ANNULER CE MATCH ?', style: AppTheme.displayFont(size: 25)),
-        content: Text(
-          'Le créneau sera libéré. Si un jeton a été utilisé, il sera restitué au client.',
-          style: AppTheme.bodyFont(color: AppColors.muted),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Retour')),
-          PadelButton(label: 'Annuler le match', small: true, danger: true,
-            onPressed: () => Navigator.pop(ctx, true)),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+  Future<void> _deleteBooking(int id) async {
+    if (!await confirmReservationDeletion(context) || !mounted) return;
     try {
       await ApiClient.post('admin.php?action=cancel_booking',
         {'booking_id': id}, token: widget.auth.token);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Match annulé : le calendrier a été actualisé.')));
+        const SnackBar(content: Text('Réservation supprimée : le calendrier a été actualisé.')));
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -209,9 +194,9 @@ class _AdminReservationsCalendarState extends State<AdminReservationsCalendar> {
         if (confirmed) TextButton(
           onPressed: () {
             Navigator.pop(dialogCtx);
-            _cancelBooking(id);
+            _deleteBooking(id);
           },
-          child: Text('Annuler', style: AppTheme.bodyFont(color: AppColors.red)),
+          child: Text('Supprimer', style: AppTheme.bodyFont(color: AppColors.red)),
         ),
         PadelButton(label: 'Paiements', small: true,
           onPressed: () {
@@ -588,7 +573,14 @@ class _AdminReservationsCalendarState extends State<AdminReservationsCalendar> {
                 Expanded(child: Text('${_clock(_minute(starts))} — ${_clock(_minute(ends))}',
                   style: AppTheme.bodyFont(size: 12.5, weight: FontWeight.w800,
                     color: AppColors.gold))),
-                 Icon(Icons.check_circle_outline, size: 15, color: AppColors.gold),
+                IconButton(
+                  tooltip: 'Supprimer la réservation',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                  onPressed: () => _deleteBooking(id),
+                  icon: Icon(Icons.delete_outline_rounded,
+                    color: AppColors.red, size: 18),
+                ),
               ]),
               const SizedBox(height: 7),
               Text('${booking['client_name']}', maxLines: 1,

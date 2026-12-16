@@ -7,7 +7,8 @@ import '../widgets/portal_shell.dart';
 
 class BookingScreen extends StatefulWidget {
   final AuthState auth;
-  const BookingScreen({super.key, required this.auth});
+  final int? initialOpenMatchId;
+  const BookingScreen({super.key, required this.auth, this.initialOpenMatchId});
 
   @override
   State<BookingScreen> createState() => _BookingScreenState();
@@ -150,7 +151,7 @@ class _BookingScreenState extends State<BookingScreen> {
                   style: AppTheme.bodyFont(size: 14.5, color: AppColors.muted),
                 ),
                 const SizedBox(height: 24),
-                if(widget.auth.isLoggedIn) _OpenMatches(key: ValueKey(_openMatchesRevision), auth:widget.auth)
+                if(widget.auth.isLoggedIn) _OpenMatches(key: ValueKey(_openMatchesRevision), auth:widget.auth, highlightBookingId:widget.initialOpenMatchId)
                 else PadelCard(child: Row(children:[const Expanded(child: Text("Trouvez des partenaires et rejoignez un match ouvert.")), TextButton(onPressed:()=>context.go('/connexion'),child:const Text("Se connecter"))])),
                 if (_error != null) _banner(_error!, isError: true),
                 if (_success != null) _banner(_success!, isError: false),
@@ -420,18 +421,20 @@ class _BookingScreenState extends State<BookingScreen> {
 
 class _OpenMatches extends StatefulWidget {
  final AuthState auth;
- const _OpenMatches({super.key,required this.auth});
+ final int? highlightBookingId;
+ const _OpenMatches({super.key,required this.auth, this.highlightBookingId});
  @override State<_OpenMatches> createState()=>_OpenMatchesState();
 }
 class _OpenMatchesState extends State<_OpenMatches> {
  List<dynamic> matches=[], mine=[]; bool busy=false; String? message;
  @override void initState(){super.initState();load();}
- Future<void> load() async {if(!mounted)return;setState(()=>busy=true);try{final r=await ApiClient.get('open_matches.php',token:widget.auth.token);if(mounted)setState((){matches=List.from(r['matches']);mine=List.from(r['mine']);});}catch(e){if(mounted)setState(()=>message='$e');}finally{if(mounted)setState(()=>busy=false);}}
+ @override void didUpdateWidget(covariant _OpenMatches oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.highlightBookingId!=widget.highlightBookingId)load();}
+ Future<void> load() async {if(!mounted)return;setState(()=>busy=true);try{final r=await ApiClient.get('open_matches.php',token:widget.auth.token);if(mounted)setState((){matches=List.from(r['matches']);mine=List.from(r['mine']);matches.sort((a,b){final target=widget.highlightBookingId;if(target==null)return 0;final aTarget=num(a['id'])==target;final bTarget=num(b['id'])==target;return aTarget==bTarget?0:(aTarget?-1:1);});});}catch(e){if(mounted)setState(()=>message='$e');}finally{if(mounted)setState(()=>busy=false);}}
  Future<void> send(String action,Map<String,dynamic> data) async {if(busy)return;setState((){busy=true;message=null;});try{await ApiClient.post('open_matches.php?action=$action',data,token:widget.auth.token);if(mounted)setState(()=>message=action=='join'?'Participation confirmée. Paiement au club.':'Annonce mise à jour.');await load();}catch(e){if(mounted)setState(()=>message='$e');}finally{if(mounted)setState(()=>busy=false);}}
  int num(dynamic v)=>int.tryParse('$v')??0;
  @override Widget build(BuildContext context) { Theme.of(context); return Padding(padding:const EdgeInsets.only(bottom:20),child:PadelCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  Row(children:[Expanded(child:Text('TROUVER DES JOUEURS',style:AppTheme.displayFont(size:28))),IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh))]),
  const Text('Rejoignez un match ou proposez des places dans votre réservation.'),if(message!=null)Padding(padding:const EdgeInsets.all(8),child:Text(message!)),if(busy)const LinearProgressIndicator(),
- const SizedBox(height:12),if(!busy && !matches.any((m)=>num(m['available'])>0||num(m['joined'])==1)) const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('Aucun match ouvert pour le moment. Lancez votre propre match !')),for(final m in matches.where((m)=>num(m['available'])>0||num(m['joined'])==1)) ListTile(title:Text('${m['court_name']} · ${m['starts_at']}'),subtitle:Text('${m['organizer']} · ${m['available']} place(s) disponible(s)${m['price_per_player'] == null ? '' : ' · ${m['price_per_player']} DT / joueur'}'),trailing:num(m['mine'])==1?const Text('Votre match'):num(m['joined'])==1?const Text('Inscrit'):PadelButton(label:'Rejoindre',small:true,onPressed:busy?null:()async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Rejoindre le match ?'),content:const Text('Votre place sera réservée. Votre part reste à régler au club.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Annuler')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Confirmer'))]));if(ok==true&&mounted)await send('join',{'booking_id':num(m['id'])});})),
+ const SizedBox(height:12),if(!busy && !matches.any((m)=>num(m['available'])>0||num(m['joined'])==1)) const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('Aucun match ouvert pour le moment. Lancez votre propre match !')),for(final m in matches.where((m)=>num(m['available'])>0||num(m['joined'])==1)) ListTile(selected:num(m['id'])==widget.highlightBookingId,selectedTileColor:AppColors.green.withValues(alpha:.14),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),title:Text('${m['court_name']} · ${m['starts_at']}'),subtitle:Text('${m['organizer']} · ${m['available']} place(s) disponible(s)${m['price_per_player'] == null ? '' : ' · ${m['price_per_player']} DT / joueur'}'),trailing:num(m['mine'])==1?const Text('Votre match'):num(m['joined'])==1?const Text('Inscrit'):PadelButton(label:'Rejoindre',small:true,onPressed:busy?null:()async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Rejoindre le match ?'),content:const Text('Votre place sera réservée. Votre part reste à régler au club.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Annuler')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Confirmer'))]));if(ok==true&&mounted)await send('join',{'booking_id':num(m['id'])});})),
  const Divider(),Text('MES MATCHS · RECHERCHE DE JOUEURS',style:AppTheme.displayFont(size:22)),for(final m in mine)ListTile(title:Text('${m['court_name']} · ${m['starts_at']}'),subtitle:Text('${m['open_places']} place(s) proposée(s)'),trailing:PopupMenuButton<int>(enabled:!busy,tooltip:'Publier des places',onSelected:(n)=>send('publish',{'booking_id':num(m['id']),'places':n}),itemBuilder:(_)=>[for(final n in [0,1,2,3])PopupMenuItem(value:n,child:Text(n==0?'Fermer l’annonce':'Chercher $n joueur(s)'))],child:const Icon(Icons.group_add_outlined))),if(mine.isEmpty)const Text('Activez Match ouvert lors de votre réservation pour trouver des partenaires.')]))); }
 }

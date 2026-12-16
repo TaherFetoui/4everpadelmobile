@@ -1,11 +1,11 @@
 {
-  "name": "4EVER PADEL",
+  "name": "4EVER PADEL Sfax",
   "short_name": "4EVER PADEL",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#020B1E",
   "theme_color": "#013185",
-  "description": "Club de padel \u00e0 Sfax",
+  "description": "Club de padel \u00e0 Sfax : r\u00e9servez un terrain, rejoignez des matchs et d\u00e9couvrez les tournois 4EVER PADEL.",
   "orientation": "portrait-primary",
   "prefer_related_applications": false,
   "icons": [

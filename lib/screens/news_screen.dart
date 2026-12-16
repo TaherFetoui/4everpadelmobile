@@ -6,6 +6,7 @@ import '../core/config/api_config.dart';
 import '../core/services/api_client.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/portal_shell.dart';
+import '../widgets/admin_responsive_widgets.dart';
 
 class NewsScreen extends StatefulWidget {
   final AuthState auth;
@@ -50,16 +51,59 @@ class _NewsScreenState extends State<NewsScreen> {
   Widget picture(Map<String,dynamic> p)=>AspectRatio(aspectRatio:16/9,child:ClipRRect(borderRadius:BorderRadius.circular(12),child:'${p['image_path']??''}'.isEmpty?ColoredBox(color:AppColors.surface2,child:Icon(p['kind']=='event'?Icons.event_outlined:Icons.article_outlined,size:48,color:AppColors.gold)):Image.network(ApiConfig.assetUrl('${p['image_path']}'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:AppColors.surface2,child:Icon(Icons.broken_image_outlined,color:AppColors.muted)))));
   void details(Map<String,dynamic> p)=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(title:Text('${p['title']}'),content:SizedBox(width:580,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[picture(p),const SizedBox(height:12),if(p['kind']=='event')Text('Événement · ${date(p['event_at'])}'),const SizedBox(height:8),SelectableText('${p['body']}')]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Fermer'))]));
   Widget card(Map<String,dynamic> p)=>PadelCard(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[picture(p),const SizedBox(height:12),Wrap(spacing:8,runSpacing:4,children:[Text(p['kind']=='event'?'ÉVÉNEMENT':'ACTUALITÉ',style:AppTheme.bodyFont(size:11,color:AppColors.gold,weight:FontWeight.w700)),if(widget.admin)Text(published(p)?'Publié':'Brouillon',style:AppTheme.bodyFont(size:11,color:published(p)?AppColors.green:AppColors.muted))]),const SizedBox(height:5),Text('${p['title']}',style:AppTheme.bodyFont(size:18,weight:FontWeight.w800)),if(p['kind']=='event')Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Text(date(p['event_at']),style:AppTheme.bodyFont(size:12,color:AppColors.muted))),Text('${p['body']}',maxLines:3,overflow:TextOverflow.ellipsis,style:AppTheme.bodyFont(size:13,color:AppColors.muted)),const SizedBox(height:10),Wrap(spacing:6,children:[TextButton(onPressed:()=>details(p),child:const Text('Lire la suite')),if(widget.admin)...[IconButton(tooltip:'Modifier',onPressed:busy?null:()=>edit(p),icon:const Icon(Icons.edit_outlined)),IconButton(tooltip:'Supprimer',onPressed:busy?null:()=>remove(p),icon:Icon(Icons.delete_outline,color:AppColors.red))]] )]));
+  Widget _adminContent(List<Map<String,dynamic>> shown)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    AdminPageHeader(title:'Gestion des actualités',subtitle:'Publiez et gérez les événements et les nouvelles du club.',actions:[
+      IconButton(tooltip:'Actualiser',onPressed:loading?null:load,icon:const Icon(Icons.refresh)),
+      PadelButton(label:'Nouvelle publication',icon:Icons.add,small:true,onPressed:busy?null:()=>edit()),
+    ]),
+    const SizedBox(height:16),
+    if(!loading&&error==null)AdminSummaryCards(items:[
+      AdminSummaryItem(label:'Publications',value:'${posts.length}',icon:Icons.article_outlined),
+      AdminSummaryItem(label:'Publiées',value:'${posts.where(published).length}',icon:Icons.public_outlined,color:AppColors.green),
+      AdminSummaryItem(label:'Brouillons',value:'${posts.where((p)=>!published(p)).length}',icon:Icons.edit_note_outlined,color:AppColors.muted),
+    ]),
+    const SizedBox(height:14),
+    PadelCard(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      SizedBox(width:280,child:TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(isDense:true,prefixIcon:Icon(Icons.search),hintText:'Rechercher une publication'))),
+      const SizedBox(height:8),
+      Wrap(spacing:8,runSpacing:8,children:[
+        for(final e in {'all':'Toutes','news':'Actualités','event':'Événements','draft':'Brouillons'}.entries)
+          ChoiceChip(label:Text(e.value),selected:filter==e.key,onSelected:(_)=>setState(()=>filter=e.key)),
+      ]),
+    ])),
+    const SizedBox(height:12),
+    if(loading||busy)const LinearProgressIndicator(),
+    if(error!=null)PadelCard(child:Row(children:[Expanded(child:Text('Impossible de charger les actualités : $error')),TextButton(onPressed:load,child:const Text('Réessayer'))]))
+    else if(!loading&&shown.isEmpty)PadelCard(child:Text('Aucune publication à afficher.',style:AppTheme.bodyFont(color:AppColors.muted)))
+    else if(!loading)AdminResponsiveCardGrid(itemCount:shown.length,minCardWidth:270,itemBuilder:(_,i)=>card(shown[i])),
+  ]);
+  Widget _publicContent(List<Map<String,dynamic>> shown)=>Padding(
+    padding:const EdgeInsets.all(20),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+        Text('Actualités & événements',style:AppTheme.displayFont(size:32)),
+        IconButton(tooltip:'Actualiser',onPressed:loading?null:load,icon:const Icon(Icons.refresh)),
+      ]),
+      Text('Toute la vie du club 4EVER PADEL.',style:AppTheme.bodyFont(color:AppColors.muted)),
+      const SizedBox(height:16),
+      TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Rechercher une publication')),
+      const SizedBox(height:12),
+      Wrap(spacing:8,children:[
+        for(final e in {'all':'Toutes','news':'Actualités','event':'Événements'}.entries)
+          ChoiceChip(label:Text(e.value),selected:filter==e.key,onSelected:(_)=>setState(()=>filter=e.key)),
+      ]),
+      const SizedBox(height:16),
+      if(loading)const LinearProgressIndicator()
+      else if(error!=null)PadelCard(child:Column(children:[Text('Impossible de charger les actualités : $error'),TextButton(onPressed:load,child:const Text('Réessayer'))]))
+      else if(shown.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Text('Aucune publication à afficher.'))
+      else LayoutBuilder(builder:(_,c){final n=c.maxWidth>=1000?3:c.maxWidth>=600?2:1;return Wrap(spacing:14,runSpacing:14,children:[for(final p in shown)SizedBox(width:(c.maxWidth-14*(n-1))/n,child:card(p))]);}),
+    ]),
+  );
   @override Widget build(BuildContext context){
     final shown=posts.where((p)=>(filter=='all'||filter==p['kind']||(filter=='draft'&&!published(p)))&&'${p['title']} ${p['body']}'.toLowerCase().contains(search.toLowerCase())).toList();
-    final content=Padding(padding:widget.admin?EdgeInsets.zero:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Wrap(spacing:12,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[Text(widget.admin?'Gestion des actualités':'Actualités & événements',style:AppTheme.displayFont(size:32)),IconButton(tooltip:'Actualiser',onPressed:loading?null:load,icon:const Icon(Icons.refresh)),if(widget.admin)PadelButton(label:'Nouvelle publication',icon:Icons.add,small:true,onPressed:busy?null:()=>edit())]),
-      Text(widget.admin?'Publiez les événements et les nouvelles du club.':'Toute la vie du club 4EVER PADEL.',style:AppTheme.bodyFont(color:AppColors.muted)),const SizedBox(height:18),
-      if(widget.admin)Wrap(spacing:12,runSpacing:8,children:[Text('${posts.length} publications'),Text('${posts.where(published).length} publiées'),Text('${posts.where((p)=>!published(p)).length} brouillons')]),
-      const SizedBox(height:12),TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Rechercher une publication')),
-      const SizedBox(height:12),Wrap(spacing:8,children:[for(final e in {'all':'Toutes','news':'Actualités','event':'Événements',if(widget.admin)'draft':'Brouillons'}.entries)ChoiceChip(label:Text(e.value),selected:filter==e.key,onSelected:(_)=>setState(()=>filter=e.key))]),const SizedBox(height:16),
-      if(loading||busy)const LinearProgressIndicator(),if(error!=null)PadelCard(child:Column(children:[Text('Impossible de charger les actualités : $error'),TextButton(onPressed:load,child:const Text('Réessayer'))]))else if(!loading&&shown.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Text('Aucune publication à afficher.'))else LayoutBuilder(builder:(_,c){final n=c.maxWidth>=1000?3:c.maxWidth>=600?2:1;return Wrap(spacing:14,runSpacing:14,children:[for(final p in shown)SizedBox(width:(c.maxWidth-14*(n-1))/n,child:card(p))]);})]));
-    return widget.admin?AdminShell(auth:widget.auth,activeRoute:'/admin/actualites',title:'Actualités',child:content):PortalShell(auth:widget.auth,activeRoute:'/actualites',child:content);
+    return widget.admin
+      ?AdminShell(auth:widget.auth,activeRoute:'/admin/actualites',title:'Actualités',child:_adminContent(shown))
+      :PortalShell(auth:widget.auth,activeRoute:'/actualites',child:_publicContent(shown));
   }
 }
 class _NewsEditor extends StatefulWidget {

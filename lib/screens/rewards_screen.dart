@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../core/config/api_config.dart';
 import '../core/services/api_client.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/portal_shell.dart';
@@ -70,6 +74,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     try {
       final result = await ApiClient.post('$endpoint$action', body, token: widget.auth.token);
       await load();
+      if (!widget.admin) await widget.auth.refreshRewardPoints();
       return result;
     } catch (e) {
       message('$e');
@@ -207,6 +212,17 @@ class _RewardsScreenState extends State<RewardsScreen> {
     bool active = r == null || number(r['active']) == 1;
     final name = TextEditingController(text: '${r?['name'] ?? 'Match gratuit'}');
     final points = TextEditingController(text: '${r?['points'] ?? 20}');
+    Uint8List? imageBytes;
+    bool removeImage = false;
+    String linkedImagePath() {
+      if (product == null || kind == 'match') return '';
+      for (final candidate in rows(kind)) {
+        if (number(candidate['id']) == product) {
+          return '${candidate['image_path'] ?? ''}';
+        }
+      }
+      return '';
+    }
     final args = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -216,6 +232,48 @@ class _RewardsScreenState extends State<RewardsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (imageBytes != null)
+                  Image.memory(imageBytes!, height: 150, fit: BoxFit.contain)
+                else if (!removeImage &&
+                    ('${r?['image_path'] ?? ''}'.isNotEmpty || linkedImagePath().isNotEmpty))
+                  Image.network(
+                    ApiConfig.assetUrl(
+                      '${r?['image_path'] ?? ''}'.isNotEmpty
+                          ? '${r?['image_path']}'
+                          : linkedImagePath(),
+                    ),
+                    height: 150,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+                  ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+                        if (picked == null) return;
+                        if (await picked.length() > 2 * 1024 * 1024) {
+                          if (c.mounted) {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              const SnackBar(content: Text('Image : 2 Mo maximum')),
+                            );
+                          }
+                          return;
+                        }
+                        final bytes = await picked.readAsBytes();
+                        if (c.mounted) update(() { imageBytes = bytes; removeImage = false; });
+                      },
+                      icon: const Icon(Icons.image_outlined),
+                      label: const Text('Choisir une image'),
+                    ),
+                    TextButton(
+                      onPressed: () => update(() { imageBytes = null; removeImage = true; }),
+                      child: Text(kind == 'match' ? 'Retirer image' : 'Utiliser image du produit'),
+                    ),
+                  ],
+                ),
+                const Text('JPG, PNG ou WebP · 2 Mo maximum'),
                 DropdownButtonFormField<String>(
                   initialValue: kind,
                   items: const [
@@ -269,6 +327,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
                 'name': name.text,
                 'points': int.tryParse(points.text),
                 'active': active ? 1 : 0,
+                if (imageBytes != null) 'image_base64': base64Encode(imageBytes!),
+                if (removeImage) 'remove_image': true,
               }),
               child: const Text('Enregistrer'),
             ),
@@ -348,7 +408,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
                         ),
                         child: Row(
                           children: [
-                            Icon(_kindIcon('${r['kind']}'), color: AppColors.gold, size: 22),
+                            _rewardImage('${r['display_image_path'] ?? ''}', '${r['kind']}'),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text('${r['name']}',
@@ -587,6 +647,27 @@ class _RewardsScreenState extends State<RewardsScreen> {
         'buvette' => Icons.local_cafe_outlined,
         _ => Icons.sports_tennis_rounded,
       };
+
+  Widget _rewardImage(String path, String kind, {double size = 48}) => ClipRRect(
+        borderRadius: BorderRadius.circular(9),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: path.isEmpty
+              ? ColoredBox(
+                  color: AppColors.surface2,
+                  child: Icon(_kindIcon(kind), color: AppColors.gold),
+                )
+              : Image.network(
+                  ApiConfig.assetUrl(path),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => ColoredBox(
+                    color: AppColors.surface2,
+                    child: Icon(Icons.broken_image_outlined, color: AppColors.muted),
+                  ),
+                ),
+        ),
+      );
 
   String _kindLabel(String kind) => switch (kind) {
         'boutique' => 'Boutique du club',
@@ -853,6 +934,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     final pts = number(r['points']);
     final unlocked = balance >= pts;
     final kind = '${r['kind']}';
+    final imagePath = '${r['display_image_path'] ?? ''}';
 
     return PadelCard(
       padding: EdgeInsets.zero,
@@ -866,19 +948,29 @@ class _RewardsScreenState extends State<RewardsScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          AppColors.gold.withValues(alpha: 0.18),
-                          AppColors.surface2,
-                        ],
+                  if (imagePath.isEmpty)
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppColors.gold.withValues(alpha: 0.18),
+                            AppColors.surface2,
+                          ],
+                        ),
+                      ),
+                      child: Icon(_kindIcon(kind), size: 36, color: AppColors.gold),
+                    )
+                  else
+                    Image.network(
+                      ApiConfig.assetUrl(imagePath),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        color: AppColors.surface2,
+                        child: Icon(Icons.broken_image_outlined, size: 32, color: AppColors.muted),
                       ),
                     ),
-                    child: Icon(_kindIcon(kind), size: 36, color: AppColors.gold),
-                  ),
                   if (!unlocked)
                     Container(
                       color: Colors.black.withValues(alpha: 0.38),
@@ -970,12 +1062,12 @@ class _RewardsScreenState extends State<RewardsScreen> {
         child: Text(s, style: AppTheme.displayFont(size: 18, color: AppColors.gold)),
       );
 
-  Widget tile(String title, String subtitle, {Widget? trailing, IconData icon = Icons.card_giftcard}) => Padding(
+  Widget tile(String title, String subtitle, {Widget? trailing, Widget? leading, IconData icon = Icons.card_giftcard}) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: PadelCard(
           padding: EdgeInsets.zero,
           child: ListTile(
-            leading: Icon(icon, color: AppColors.gold),
+            leading: leading ?? Icon(icon, color: AppColors.gold),
             title: Text(title, style: AppTheme.bodyFont(size: 14, weight: FontWeight.w700)),
             subtitle: Text(subtitle, style: AppTheme.bodyFont(size: 12.5, color: AppColors.muted)),
             trailing: trailing,
@@ -1005,6 +1097,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
             tile(
               '${r['name']}',
               '${r['kind']} • ${r['points']} pts • ${number(r['active']) == 1 ? 'Active' : 'Inactive'}',
+              leading: _rewardImage('${r['display_image_path'] ?? ''}', '${r['kind']}'),
               trailing: IconButton(onPressed: busy ? null : () => edit(r), icon: const Icon(Icons.edit)),
             ),
           heading('Bons clients'),

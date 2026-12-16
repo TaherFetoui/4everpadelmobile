@@ -11,8 +11,6 @@ void main() async {
   await auth.init();
   await loadAdminTheme();
   runApp(ForeverPadelApp(auth: auth));
-  // Notification permission/Firebase setup must not delay the first frame.
-  NotificationService.initialize(auth);
 }
 
 class ForeverPadelApp extends StatefulWidget {
@@ -30,6 +28,12 @@ class _ForeverPadelAppState extends State<ForeverPadelApp> {
   void initState() {
     super.initState();
     _router = buildRouter(widget.auth);
+    // Push setup must not delay the first frame. Match alerts open their listing.
+    NotificationService.initialize(
+      widget.auth,
+      onOpenMatch: (bookingId) =>
+          _router.go('/reserver?open_match_id=$bookingId'),
+    );
   }
 
   @override

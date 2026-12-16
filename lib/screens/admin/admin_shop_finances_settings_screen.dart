@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../widgets/portal_shell.dart';
+import '../../widgets/admin_responsive_widgets.dart';
 
 class AdminShopScreen extends StatefulWidget {
   final AuthState auth;
@@ -66,6 +67,8 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
     final priceCtrl = TextEditingController(text: prod?['price_tnd']?.toString() ?? '0');
     final stockCtrl = TextEditingController(text: prod?['stock_quantity']?.toString() ?? '10');
     int? catId = prod?['category_id'] != null ? int.tryParse('${prod!['category_id']}') : null;
+    Uint8List? imageBytes;
+    var removeImage = false;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -75,9 +78,46 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
           title: Text(prod == null ? 'Nouveau produit' : 'Modifier le produit', style: AppTheme.bodyFont(size: 21, weight: FontWeight.w700)),
           content: SizedBox(
             width: 400,
-            child: Column(
+            child: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (imageBytes != null)
+                  Image.memory(imageBytes!, height: 150, fit: BoxFit.contain)
+                else if (!removeImage && '${prod?['image_path'] ?? ''}'.isNotEmpty)
+                  Image.network(
+                    ApiConfig.assetUrl('${prod?['image_path']}'),
+                    height: 150,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+                  ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+                        if (picked == null) return;
+                        if (await picked.length() > 2 * 1024 * 1024) {
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(content: Text('Image : 2 Mo maximum')),
+                            );
+                          }
+                          return;
+                        }
+                        final bytes = await picked.readAsBytes();
+                        if (ctx.mounted) setS(() { imageBytes = bytes; removeImage = false; });
+                      },
+                      icon: const Icon(Icons.image_outlined),
+                      label: const Text('Choisir une image'),
+                    ),
+                    TextButton(
+                      onPressed: () => setS(() { imageBytes = null; removeImage = true; }),
+                      child: const Text('Retirer'),
+                    ),
+                  ],
+                ),
+                const Text('JPG, PNG ou WebP · 2 Mo maximum'),
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nom')),
                 const SizedBox(height: 10),
                 TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Description')),
@@ -98,7 +138,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
                   decoration: const InputDecoration(labelText: 'Catégorie'),
                 ),
               ],
-            ),
+            )),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
@@ -116,6 +156,8 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
                     'stock_quantity': int.tryParse(stockCtrl.text) ?? 0,
                     'category_id': catId,
                     'active': 1,
+                    if (imageBytes != null) 'image_base64': base64Encode(imageBytes!),
+                    if (removeImage) 'remove_image': true,
                   },
                   token: widget.auth.token,
                 );
@@ -129,10 +171,159 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
     if (ok == true) await _load();
   }
 
+  Widget _categoryCard(Map<String, dynamic> category) {
+    return PadelCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Icon(Icons.category_outlined, color: AppColors.gold),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${category['name']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.bodyFont(weight: FontWeight.w700),
+                ),
+                Text(
+                  'Ordre : ${category['sort_order']}',
+                  style: AppTheme.bodyFont(
+                    size: 11,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Modifier',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () => _categoryDialog(category),
+          ),
+          IconButton(
+            tooltip: 'Supprimer',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _deleteCategory(category),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _productCard(Map<String, dynamic> product) {
+    final active = '${product['active'] ?? '1'}' == '1';
+    final stock = int.tryParse('${product['stock_quantity']}') ?? 0;
+    final lowStock = stock <= 5 && active;
+    final imagePath = '${product['image_path'] ?? ''}';
+    return PadelCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: imagePath.isEmpty
+                      ? ColoredBox(
+                          color: AppColors.surface2,
+                          child: Icon(Icons.sports_tennis, color: AppColors.gold),
+                        )
+                      : Image.network(
+                          ApiConfig.assetUrl(imagePath),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => ColoredBox(
+                            color: AppColors.surface2,
+                            child: Icon(Icons.broken_image_outlined, color: AppColors.muted),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${product['name']}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.bodyFont(
+                    size: 16,
+                    weight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${product['price_tnd']} DT',
+                style: AppTheme.bodyFont(
+                  color: AppColors.gold,
+                  weight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${product['category_name'] ?? 'Sans catégorie'} · Stock : $stock',
+            style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            lowStock ? 'Stock faible' : active ? 'Actif' : 'Archivé',
+            style: AppTheme.bodyFont(
+              size: 12,
+              color: lowStock
+                  ? AppColors.red
+                  : active
+                  ? AppColors.green
+                  : AppColors.muted,
+              weight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              PadelButton(
+                label: 'Éditer',
+                small: true,
+                secondary: true,
+                onPressed: () => _productDialog(product),
+              ),
+              PadelButton(
+                label: 'Suppr.',
+                small: true,
+                danger: true,
+                onPressed: () async {
+                  await ApiClient.post(
+                    'admin.php?action=delete_product',
+                    {'id': int.parse('${product['id']}')},
+                    token: widget.auth.token,
+                  );
+                  await _load();
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
-    final isWide = MediaQuery.of(context).size.width >= 700;
+    final lowStock = _products.where((raw) {
+      final product = Map<String, dynamic>.from(raw as Map);
+      return '${product['active'] ?? '1'}' == '1' &&
+          (int.tryParse('${product['stock_quantity']}') ?? 0) <= 5;
+    }).length;
     return AdminShell(
       auth: widget.auth,
       activeRoute: '/admin/produits',
@@ -140,73 +331,103 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
-              Text('Boutique', style: AppTheme.bodyFont(size: isWide ? 30 : 24, weight: FontWeight.w700)),
-              PadelButton(label: '+ Produit', small: true, onPressed: () => _productDialog()),
+          AdminPageHeader(
+            title: 'Boutique',
+            subtitle: 'Gérez les produits, catégories et stocks.',
+            actions: [
+              PadelButton(
+                label: '+ Catégorie',
+                small: true,
+                secondary: true,
+                onPressed: () => _categoryDialog(),
+              ),
+              PadelButton(
+                label: '+ Produit',
+                icon: Icons.add,
+                small: true,
+                onPressed: () => _productDialog(),
+              ),
             ],
           ),
+          const SizedBox(height: 16),
+          if (!_loading && _error == null)
+            AdminSummaryCards(
+              items: [
+                AdminSummaryItem(
+                  label: 'Produits',
+                  value: '${_products.length}',
+                  icon: Icons.inventory_2_outlined,
+                ),
+                AdminSummaryItem(
+                  label: 'Catégories',
+                  value: '${_categories.length}',
+                  icon: Icons.category_outlined,
+                  color: AppColors.muted,
+                ),
+                AdminSummaryItem(
+                  label: 'Stocks faibles',
+                  value: '$lowStock',
+                  icon: Icons.warning_amber_outlined,
+                  color: lowStock > 0 ? AppColors.red : AppColors.green,
+                ),
+              ],
+            ),
           const SizedBox(height: 18),
-          if (_error != null) TextButton(onPressed: _load, child: Text(_error!)),
-          if (!_loading && _error == null) PadelCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text('Catégories', style: AppTheme.bodyFont(size: 18, weight: FontWeight.w700)),
-              PadelButton(label: '+ Catégorie', small: true, onPressed: () => _categoryDialog()),
-            ]),
-            if (_categories.isEmpty) const Text('Aucune catégorie.'),
-            for (final c in _categories) ListTile(title: Text('${c['name']}'), subtitle: Text('Ordre : ${c['sort_order']}'), trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(tooltip: 'Modifier', icon: const Icon(Icons.edit_outlined), onPressed: () => _categoryDialog(Map<String,dynamic>.from(c))),
-              IconButton(tooltip: 'Supprimer', icon: const Icon(Icons.delete_outline), onPressed: () => _deleteCategory(c)),
-            ])),
-          ])),
-          const SizedBox(height: 18),
+          Text(
+            'Catégories',
+            style: AppTheme.bodyFont(size: 18, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
           if (_loading)
-             Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: AppColors.gold)))
-          else
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: CircularProgressIndicator(color: AppColors.gold),
+              ),
+            )
+          else if (_error != null)
             PadelCard(
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _products.length,
-                separatorBuilder: (_, _) => const Divider(height: 18),
-                itemBuilder: (_, i) {
-                  final p = _products[i];
-                  return Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${p['name']} (${p['price_tnd']} TND)', style: AppTheme.bodyFont(weight: FontWeight.w800)),
-                          Text('Stock : ${p['stock_quantity']} · ${p['category_name'] ?? "Sans catégorie"}', style: AppTheme.bodyFont(size: 12, color: AppColors.muted)),
-                        ],
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PadelButton(label: 'Éditer', small: true, secondary: true, onPressed: () => _productDialog(Map<String, dynamic>.from(p))),
-                          const SizedBox(width: 8),
-                          PadelButton(
-                            label: 'Suppr.',
-                            small: true,
-                            danger: true,
-                            onPressed: () async {
-                              await ApiClient.post('admin.php?action=delete_product', {'id': int.parse('${p['id']}')}, token: widget.auth.token);
-                              await _load();
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
+              child: Row(
+                children: [
+                  Expanded(child: Text('Impossible de charger la boutique : $_error')),
+                  TextButton(onPressed: _load, child: const Text('Réessayer')),
+                ],
+              ),
+            )
+          else if (_categories.isEmpty)
+            PadelCard(
+              child: Text(
+                'Aucune catégorie pour le moment.',
+                style: AppTheme.bodyFont(color: AppColors.muted),
+              ),
+            )
+          else
+            AdminResponsiveCardGrid(
+              itemCount: _categories.length,
+              minCardWidth: 250,
+              itemBuilder: (_, index) => _categoryCard(
+                Map<String, dynamic>.from(_categories[index] as Map),
+              ),
+            ),
+          const SizedBox(height: 20),
+          Text(
+            'Produits',
+            style: AppTheme.bodyFont(size: 18, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 10),
+          if (!_loading && _error == null && _products.isEmpty)
+            PadelCard(
+              child: Text(
+                'Aucun produit dans la boutique.',
+                style: AppTheme.bodyFont(color: AppColors.muted),
+              ),
+            )
+          else if (!_loading && _error == null)
+            AdminResponsiveCardGrid(
+              itemCount: _products.length,
+              minCardWidth: 260,
+              itemBuilder: (_, index) => _productCard(
+                Map<String, dynamic>.from(_products[index] as Map),
               ),
             ),
         ],
@@ -335,66 +556,475 @@ class _AdminFinancesScreenState extends State<AdminFinancesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Theme.of(context);
     final all = _period == 'all';
     final revenue = _money(all ? _summary['revenus'] : _kpis['revenus_month']);
     final expenses = _money(all ? _summary['charges'] : _kpis['charges_month']);
     final rows = _filteredTransactions;
-    return AdminShell(auth: widget.auth, activeRoute: '/admin/finances', title: 'Finances', child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 8, children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Finances', style: AppTheme.bodyFont(size: 30, weight: FontWeight.w700, height: 1.2)),
-            Text('Suivi des encaissements et des dépenses du club', style: AppTheme.bodyFont(size: 12, color: AppColors.muted)),
-          ]),
-          Wrap(spacing: 8, children: [PadelButton(label: 'Opération', icon: Icons.add, small: true, onPressed: _addTx), IconButton(tooltip: 'Actualiser', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh))]),
-        ]),
-        const SizedBox(height: 14),
-        if (_loading) const LinearProgressIndicator() else if (_error != null)
-          PadelCard(child: ListTile(title: const Text('Impossible de charger les finances'), subtitle: Text(_error!), trailing: TextButton(onPressed: _load, child: const Text('Réessayer'))))
-        else ...[
-          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 8, children: [
-            Text('Vue financière', style: AppTheme.bodyFont(size: 17, weight: FontWeight.w700)),
-            SegmentedButton<String>(segments: const [ButtonSegment(value: 'month', label: Text('Ce mois')), ButtonSegment(value: 'all', label: Text('Historique'))], selected: {_period}, onSelectionChanged: (v) => setState(() { _period = v.first; })),
-          ]),
-          const SizedBox(height: 10),
-          _grid([_metric('Encaissements', revenue, AppColors.green, Icons.south_west), _metric('Dépenses', expenses, AppColors.red, Icons.north_east), _metric('Solde net', revenue-expenses, AppColors.gold, Icons.account_balance_wallet_outlined), _metric('Jetons hors caisse', _money(all ? _summary['jetons'] : _kpis['jetons_month']), AppColors.muted, Icons.toll_outlined)]),
-          const SizedBox(height: 10),
-          PadelCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), child: Wrap(spacing: 24, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            _inline('Aujourd’hui encaissé', _fmtMoney(_kpis['revenus_today']), AppColors.green),
-            _inline('Réservations à régler (toutes dates)', _fmtMoney(_kpis['pending_amount']), AppColors.red),
-            _inline('Buvette à régler', _fmtMoney(_kpis['buvette_pending']), AppColors.red),
-            _inline('Crédits jetons (toutes dates)', _fmtMoney(_kpis['token_credit_due']), AppColors.red),
-            _inline('Abonnements actifs', '${_intVal(_kpis['active_subscriptions'])}', AppColors.white),
-          ])),
-          const SizedBox(height: 10),
-          PadelCard(padding: EdgeInsets.zero, child: Column(children: [
-            ListTile(dense: true, leading: const Icon(Icons.donut_small_outlined), title: Text('Répartition des opérations · historique', style: AppTheme.bodyFont(weight: FontWeight.w700, size: 13)), trailing: Icon(_showSources ? Icons.expand_less : Icons.expand_more), onTap: () => setState(() => _showSources = !_showSources)),
-            if (_showSources) for (final x in _sources) Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5), child: Wrap(spacing: 16, runSpacing: 4, children: [Text('${x['source_label'] ?? x['source']}', style: AppTheme.bodyFont(weight: FontWeight.w700)), Text('${x['operations']} opérations'), Text('Revenus : ${_fmtMoney(x['revenus'])}'), Text('Charges : ${_fmtMoney(x['charges'])}'), Text('Jetons : ${_fmtMoney(x['jetons'])}') ])),
-          ])),
-          const SizedBox(height: 14),
-          PadelCard(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 10, runSpacing: 8, children: [Text('Journal des opérations', style: AppTheme.bodyFont(size: 18, weight: FontWeight.w700)), Text('${rows.length} / ${_tx.length} opérations chargées', style: AppTheme.bodyFont(size: 11, color: AppColors.muted))]),
+    final visibleRows = rows
+        .take(_visibleCount)
+        .map((raw) => Map<String, dynamic>.from(raw as Map))
+        .toList();
+    return AdminShell(
+      auth: widget.auth,
+      activeRoute: '/admin/finances',
+      title: 'Finances',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdminPageHeader(
+            title: 'Finances',
+            subtitle: 'Suivi des encaissements et des dépenses du club.',
+            actions: [
+              PadelButton(
+                label: 'Opération',
+                icon: Icons.add,
+                small: true,
+                onPressed: _addTx,
+              ),
+              IconButton(
+                tooltip: 'Actualiser',
+                onPressed: _loading ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_loading)
+            const LinearProgressIndicator()
+          else if (_error != null)
+            PadelCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Impossible de charger les finances : $_error'),
+                  ),
+                  TextButton(onPressed: _load, child: const Text('Réessayer')),
+                ],
+              ),
+            )
+          else ...[
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  'Vue financière',
+                  style: AppTheme.bodyFont(size: 17, weight: FontWeight.w700),
+                ),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'month', label: Text('Ce mois')),
+                    ButtonSegment(value: 'all', label: Text('Historique')),
+                  ],
+                  selected: {_period},
+                  onSelectionChanged: (value) =>
+                      setState(() => _period = value.first),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [SizedBox(width: 270, child: TextField(decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search), hintText: 'Rechercher une opération'), onChanged: (v) => setState(() { _financeQuery = v; _visibleCount = 25; }))), for(final f in [('all','Toutes'),('revenu','Revenus'),('charge','Charges'),('jeton','Jetons')]) ChoiceChip(label: Text(f.$2), selected: _financeFilter == f.$1, onSelected: (_) => setState(() { _financeFilter = f.$1; _visibleCount = 25; }))]),
-            Text('Le journal couvre les opérations récentes retournées par le serveur ; le sélecteur de période concerne les KPI.', style: AppTheme.bodyFont(size: 11, color: AppColors.muted)),
-            const Divider(height: 18),
-            if(rows.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Aucune opération trouvée.')),
-            for(final raw in rows.take(_visibleCount)) ...[_transactionTile(Map<String,dynamic>.from(raw as Map)), const Divider(height: 1)],
-            if(rows.length > _visibleCount) TextButton(onPressed: () => setState(() => _visibleCount += 25), child: const Text('Afficher plus')),
-          ])),
+            AdminSummaryCards(
+              items: [
+                AdminSummaryItem(
+                  label: 'Encaissements',
+                  value: _fmtMoney(revenue),
+                  icon: Icons.south_west,
+                  color: AppColors.green,
+                ),
+                AdminSummaryItem(
+                  label: 'Dépenses',
+                  value: _fmtMoney(expenses),
+                  icon: Icons.north_east,
+                  color: AppColors.red,
+                ),
+                AdminSummaryItem(
+                  label: 'Solde net',
+                  value: _fmtMoney(revenue - expenses),
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: revenue >= expenses ? AppColors.gold : AppColors.red,
+                ),
+                AdminSummaryItem(
+                  label: 'Jetons hors caisse',
+                  value: _fmtMoney(
+                    all ? _summary['jetons'] : _kpis['jetons_month'],
+                  ),
+                  icon: Icons.toll_outlined,
+                  color: AppColors.muted,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            PadelCard(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              child: Wrap(
+                spacing: 24,
+                runSpacing: 12,
+                children: [
+                  _inline(
+                    'Aujourd’hui encaissé',
+                    _fmtMoney(_kpis['revenus_today']),
+                    AppColors.green,
+                  ),
+                  _inline(
+                    'Réservations à régler (toutes dates)',
+                    _fmtMoney(_kpis['pending_amount']),
+                    AppColors.red,
+                  ),
+                  _inline(
+                    'Buvette à régler',
+                    _fmtMoney(_kpis['buvette_pending']),
+                    AppColors.red,
+                  ),
+                  _inline(
+                    'Crédits jetons (toutes dates)',
+                    _fmtMoney(_kpis['token_credit_due']),
+                    AppColors.red,
+                  ),
+                  _inline(
+                    'Abonnements actifs',
+                    '${_intVal(_kpis['active_subscriptions'])}',
+                    AppColors.white,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            PadelCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.donut_small_outlined),
+                    title: Text(
+                      'Répartition des opérations · historique',
+                      style: AppTheme.bodyFont(
+                        weight: FontWeight.w700,
+                        size: 13,
+                      ),
+                    ),
+                    trailing: Icon(
+                      _showSources ? Icons.expand_less : Icons.expand_more,
+                    ),
+                    onTap: () =>
+                        setState(() => _showSources = !_showSources),
+                  ),
+                  if (_showSources && _sources.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: Text(
+                        'Aucune répartition disponible.',
+                        style: AppTheme.bodyFont(
+                          size: 12,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ),
+                  if (_showSources)
+                    for (final source in _sources)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 5,
+                        ),
+                        child: Wrap(
+                          spacing: 16,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              '${source['source_label'] ?? source['source']}',
+                              style: AppTheme.bodyFont(
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                            Text('${source['operations']} opérations'),
+                            Text(
+                              'Revenus : ${_fmtMoney(source['revenus'])}',
+                            ),
+                            Text(
+                              'Charges : ${_fmtMoney(source['charges'])}',
+                            ),
+                            Text('Jetons : ${_fmtMoney(source['jetons'])}'),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            PadelCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        'Journal des opérations',
+                        style: AppTheme.bodyFont(
+                          size: 18,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${rows.length} / ${_tx.length} opérations chargées',
+                        style: AppTheme.bodyFont(
+                          size: 11,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 270,
+                        child: TextField(
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            prefixIcon: Icon(Icons.search),
+                            hintText: 'Rechercher une opération',
+                          ),
+                          onChanged: (value) => setState(() {
+                            _financeQuery = value;
+                            _visibleCount = 25;
+                          }),
+                        ),
+                      ),
+                      for (final filter in [
+                        ('all', 'Toutes'),
+                        ('revenu', 'Revenus'),
+                        ('charge', 'Charges'),
+                        ('jeton', 'Jetons'),
+                      ])
+                        ChoiceChip(
+                          label: Text(filter.$2),
+                          selected: _financeFilter == filter.$1,
+                          onSelected: (_) => setState(() {
+                            _financeFilter = filter.$1;
+                            _visibleCount = 25;
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Le journal couvre les opérations récentes retournées par le serveur ; le sélecteur de période concerne les KPI.',
+                    style: AppTheme.bodyFont(
+                      size: 11,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (visibleRows.isEmpty)
+              PadelCard(
+                child: Text(
+                  'Aucune opération trouvée.',
+                  style: AppTheme.bodyFont(color: AppColors.muted),
+                ),
+              )
+            else
+              AdminResponsiveList<Map<String, dynamic>>(
+                items: visibleRows,
+                cardBuilder: _transactionCard,
+                wideBuilder: _transactionTable,
+              ),
+            if (rows.length > _visibleCount)
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() => _visibleCount += 25),
+                  child: const Text('Afficher plus'),
+                ),
+              ),
+          ],
         ],
-      ],
-    ));
+      ),
+    );
   }
+
   List<dynamic> get _filteredTransactions => _tx.where((t) => (_financeFilter=='all'||t['type']==_financeFilter) && '${t['title']} ${t['category']} ${t['payment_method']} ${t['transaction_date']} ${t['notes']}'.toLowerCase().contains(_financeQuery.toLowerCase())).toList();
-  Widget _grid(List<Widget> cards) => LayoutBuilder(builder: (context,c) { final n = c.maxWidth >= 850 ? 4 : c.maxWidth >= 420 ? 2 : 1; final w = (c.maxWidth - 10*(n-1))/n; return Wrap(spacing:10,runSpacing:10,children: [for(final card in cards) SizedBox(width:w,child:card)]); });
-  Widget _metric(String label,double value,Color color,IconData icon) => PadelCard(padding: const EdgeInsets.all(13), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Icon(icon,size:17,color:color),const SizedBox(width:7), Expanded(child: Text(label, style: AppTheme.bodyFont(size:12,color:AppColors.muted,weight:FontWeight.w600)))]),const SizedBox(height:6),FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Text(_fmtMoney(value),style:AppTheme.bodyFont(size:25,weight:FontWeight.w700,color:color,height:1.2)))]));
   Widget _inline(String label,String value,Color color) => Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[Text(label,style:AppTheme.bodyFont(size:11,color:AppColors.muted)),Text(value,style:AppTheme.bodyFont(size:15,weight:FontWeight.w700,color:color))]);
-  Widget _transactionTile(Map<String,dynamic> t) {
-    final type = '${t['type']}'; final token = type=='jeton'; final income = type=='revenu'; final color = token?AppColors.gold:income?AppColors.green:AppColors.red;
-    final label = '${t['category'] ?? ''}'; final method = '${t['payment_method'] ?? ''}'; final notes = '${t['notes'] ?? ''}'.trim();
-    return Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[Container(width:32,height:32,decoration:BoxDecoration(color:color.withValues(alpha:.10),borderRadius:BorderRadius.circular(9)),child:Icon(token?Icons.toll_outlined:income?Icons.south_west:Icons.north_east,size:17,color:color)),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${t['title']}',style:AppTheme.bodyFont(size:13,weight:FontWeight.w600)),Text('$label · $method · ${t['transaction_date']}',style:AppTheme.bodyFont(size:11,color:AppColors.muted)),if(notes.isNotEmpty) Text(notes,style:AppTheme.bodyFont(size:11,color:AppColors.muted))])),const SizedBox(width:8),Text('${token?'':income?'+':'−'}${_fmtMoney(t['amount_tnd'])}',style:AppTheme.bodyFont(size:13,weight:FontWeight.w700,color:color)),if(t['source']=='manual') IconButton(tooltip:'Supprimer',icon:Icon(Icons.delete_outline,size:17,color:AppColors.muted),onPressed:() async {if(!await _confirmCatalogDelete(context,'cette opération')||!mounted)return;try{await ApiClient.post('admin.php?action=delete_finance',{'id':int.parse('${t['id']}')},token:widget.auth.token);if(mounted)await _load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e')));}})]));
+
+  Widget _transactionCard(Map<String, dynamic> transaction) {
+    final type = '${transaction['type']}';
+    final token = type == 'jeton';
+    final income = type == 'revenu';
+    final color = token
+        ? AppColors.gold
+        : income
+        ? AppColors.green
+        : AppColors.red;
+    final notes = '${transaction['notes'] ?? ''}'.trim();
+    return PadelCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              token
+                  ? Icons.toll_outlined
+                  : income
+                  ? Icons.south_west
+                  : Icons.north_east,
+              size: 18,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${transaction['title']}',
+                  style: AppTheme.bodyFont(
+                    size: 13,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${transaction['category'] ?? ''} · ${transaction['payment_method'] ?? ''} · ${transaction['transaction_date']}',
+                  style: AppTheme.bodyFont(
+                    size: 11,
+                    color: AppColors.muted,
+                  ),
+                ),
+                if (notes.isNotEmpty)
+                  Text(
+                    notes,
+                    style: AppTheme.bodyFont(
+                      size: 11,
+                      color: AppColors.muted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${token ? '' : income ? '+' : '−'}${_fmtMoney(transaction['amount_tnd'])}',
+                style: AppTheme.bodyFont(
+                  size: 13,
+                  weight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+              if (transaction['source'] == 'manual')
+                IconButton(
+                  tooltip: 'Supprimer',
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: AppColors.muted,
+                  ),
+                  onPressed: () => _deleteTransaction(transaction),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _transactionTable(List<Map<String, dynamic>> transactions) {
+    return PadelCard(
+      padding: EdgeInsets.zero,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columns: const [
+            DataColumn(label: Text('Opération')),
+            DataColumn(label: Text('Catégorie')),
+            DataColumn(label: Text('Date')),
+            DataColumn(label: Text('Montant')),
+            DataColumn(label: Text('')),
+          ],
+          rows: [
+            for (final transaction in transactions)
+              DataRow(
+                cells: [
+                  DataCell(Text('${transaction['title']}')),
+                  DataCell(
+                    Text(
+                      '${transaction['category'] ?? transaction['type']} · ${transaction['payment_method'] ?? ''}',
+                    ),
+                  ),
+                  DataCell(Text('${transaction['transaction_date']}')),
+                  DataCell(
+                    Text(
+                      '${transaction['type'] == 'revenu' ? '+' : transaction['type'] == 'jeton' ? '' : '−'}${_fmtMoney(transaction['amount_tnd'])}',
+                      style: AppTheme.bodyFont(
+                        weight: FontWeight.w700,
+                        color: transaction['type'] == 'jeton'
+                            ? AppColors.gold
+                            : transaction['type'] == 'revenu'
+                            ? AppColors.green
+                            : AppColors.red,
+                      ),
+                    ),
+                  ),
+                  DataCell(
+                    transaction['source'] == 'manual'
+                        ? IconButton(
+                            tooltip: 'Supprimer',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _deleteTransaction(transaction),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteTransaction(Map<String, dynamic> transaction) async {
+    if (!await _confirmCatalogDelete(context, 'cette opération') || !mounted) {
+      return;
+    }
+    try {
+      await ApiClient.post(
+        'admin.php?action=delete_finance',
+        {'id': int.parse('${transaction['id']}')},
+        token: widget.auth.token,
+      );
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
   }
 }
 
