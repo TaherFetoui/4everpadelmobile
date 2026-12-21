@@ -55,8 +55,13 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
     return '${two(date.day)}/${two(date.month)}/${date.year} à ${two(date.hour)}:${two(date.minute)}';
   }
 
-  String formatLabel(String value) =>
-      value == 'round_robin' ? 'Round robin' : 'Élimination directe';
+  String formatLabel(String value) => switch (value) {
+    'round_robin' => 'Round robin',
+    'pool_to_knockout' => 'Poules puis élimination directe',
+    'americano' => 'Americano · partenaires tournants',
+    'mexicano' => 'Mexicano · tours selon le classement',
+    _ => 'Élimination directe',
+  };
 
   String entryLabel(String value) =>
       value == 'pairs' ? 'Inscription par équipe' : 'Inscription individuelle';
@@ -139,7 +144,13 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
             ),
           _TournamentFact(
             icon: Icons.groups_outlined,
-            text: entryLabel('${tournament['entry_mode']}'),
+            text:
+                [
+                  'americano',
+                  'mexicano',
+                ].contains(tournament['competition_format'])
+                ? 'Inscription individuelle, partenaires tournants'
+                : entryLabel('${tournament['entry_mode']}'),
           ),
           _TournamentFact(
             icon: Icons.account_tree_outlined,
@@ -160,10 +171,28 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
-            child: PadelButton(
-              label: 'Voir le tournoi',
-              small: true,
-              onPressed: () => context.go('/tournois/${tournament['id']}'),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                if ([
+                  'draw_published',
+                  'in_progress',
+                  'completed',
+                ].contains(tournament['status']))
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        context.go('/tournois/${tournament['id']}/live'),
+                    icon: const Icon(Icons.live_tv_outlined),
+                    label: const Text('Direct'),
+                  ),
+                PadelButton(
+                  label: 'Voir le tournoi',
+                  small: true,
+                  onPressed: () => context.go('/tournois/${tournament['id']}'),
+                ),
+              ],
             ),
           ),
         ],
@@ -190,6 +219,14 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text('Tournois', style: AppTheme.displayFont(size: 34)),
+                    if (widget.auth.isLoggedIn)
+                      PadelButton(
+                        label: 'Mes matchs',
+                        small: true,
+                        secondary: true,
+                        icon: Icons.calendar_month_outlined,
+                        onPressed: () => context.go('/mes-matchs'),
+                      ),
                     IconButton(
                       tooltip: 'Actualiser',
                       onPressed: loading ? null : load,

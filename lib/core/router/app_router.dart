@@ -2,6 +2,8 @@ import '../../screens/rewards_screen.dart';
 import '../../screens/news_screen.dart';
 import '../../screens/tournaments_screen.dart';
 import '../../screens/tournament_detail_screen.dart';
+import '../../screens/tournament_live_screen.dart';
+import '../../screens/tournament_my_matches_screen.dart';
 import '../../screens/admin/admin_tournaments_screen.dart';
 import '../../screens/admin/admin_roles_screen.dart';
 import '../../screens/admin/admin_buvette_screen.dart';
@@ -122,11 +124,21 @@ GoRouter buildRouter(AuthState auth) {
         builder: (_, _) => TournamentsScreen(auth: auth),
       ),
       GoRoute(
+        path: '/tournois/:id/live',
+        builder: (_, state) => TournamentLiveScreen(
+          tournamentId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
         path: '/tournois/:id',
         builder: (_, state) => TournamentDetailScreen(
           auth: auth,
           tournamentId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
         ),
+      ),
+      GoRoute(
+        path: '/mes-matchs',
+        builder: (_, _) => TournamentMyMatchesScreen(auth: auth),
       ),
       GoRoute(
         path: '/admin/tournois',

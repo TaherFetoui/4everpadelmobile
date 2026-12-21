@@ -207,6 +207,12 @@ class _AccountScreenState extends State<AccountScreen> {
                       runSpacing: 10,
                       children: [
                         PadelButton(
+                          label: 'Mes matchs de tournoi',
+                          secondary: true,
+                          icon: Icons.emoji_events_outlined,
+                          onPressed: () => context.go('/mes-matchs'),
+                        ),
+                        PadelButton(
                           label: '+ Nouvelle réservation',
                           onPressed: () => context.go('/reserver'),
                         ),

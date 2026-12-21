@@ -3,7 +3,6 @@ import '../core/services/notification_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../core/services/api_client.dart';
 
 class AdminAlerts extends StatefulWidget {
