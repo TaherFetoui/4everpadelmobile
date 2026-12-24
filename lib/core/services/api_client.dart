@@ -34,6 +34,8 @@ class AuthState extends ChangeNotifier {
       isOwner ||
       (_user?['permissions'] is List &&
           (_user!['permissions'] as List).isNotEmpty);
+  bool get canCancelReservations =>
+      isOwner || _user?['can_cancel_reservations'] == true;
   static const adminRoutes = {
     '/admin': 'dashboard',
     '/admin/reservations': 'reservations',

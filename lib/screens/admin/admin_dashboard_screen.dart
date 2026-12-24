@@ -68,7 +68,7 @@ class _DashboardState extends State<AdminDashboardScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Fermer'),
           ),
-          if (widget.auth.can('reservations'))
+          if (widget.auth.canCancelReservations)
             TextButton.icon(
               onPressed: () {
                 Navigator.pop(ctx);
@@ -92,7 +92,7 @@ class _DashboardState extends State<AdminDashboardScreen> {
   }
 
   Future<void> deleteBooking(dynamic booking) async {
-    if (!widget.auth.can('reservations')) return;
+    if (!widget.auth.canCancelReservations) return;
     final bookingId = id(booking['id']);
     if (bookingId <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -193,7 +193,7 @@ class _DashboardState extends State<AdminDashboardScreen> {
   );
   Widget event(dynamic b) {
     final card = draggableBooking(b, _eventContent(b));
-    if (!widget.auth.can('reservations') || mode == 'month') return card;
+    if (!widget.auth.canCancelReservations || mode == 'month') return card;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -221,7 +221,7 @@ class _DashboardState extends State<AdminDashboardScreen> {
     final c = reservationColors[b['reservation_type']] ??
         courtColor(id(b['court_id']));
     final reserveDeleteSpace =
-        widget.auth.can('reservations') && mode != 'month' ? 32.0 : 5.0;
+        widget.auth.canCancelReservations && mode != 'month' ? 32.0 : 5.0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(

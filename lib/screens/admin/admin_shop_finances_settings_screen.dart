@@ -452,6 +452,7 @@ class _AdminFinancesScreenState extends State<AdminFinancesScreen> {
   String _financeFilter = 'all';
   String _financeQuery = '';
   bool _loading = true;
+  bool _hasLoaded = false;
   String? _error;
 
   @override
@@ -478,6 +479,7 @@ class _AdminFinancesScreenState extends State<AdminFinancesScreen> {
         _kpis = Map<String, dynamic>.from(res['kpis'] ?? {});
         _sources = List<dynamic>.from(res['sources'] ?? []);
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (e) {
       if (!mounted) return;
@@ -589,9 +591,9 @@ class _AdminFinancesScreenState extends State<AdminFinancesScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          if (_loading)
+          if (_loading && !_hasLoaded)
             const LinearProgressIndicator()
-          else if (_error != null)
+          else if (_error != null && !_hasLoaded)
             PadelCard(
               child: Row(
                 children: [
@@ -603,6 +605,25 @@ class _AdminFinancesScreenState extends State<AdminFinancesScreen> {
               ),
             )
           else ...[
+            if (_loading)
+              const LinearProgressIndicator()
+            else
+              const SizedBox.shrink(),
+            if (_error != null)
+              PadelCard(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Impossible de charger les finances : $_error',
+                      ),
+                    ),
+                    TextButton(onPressed: _load, child: const Text('Réessayer')),
+                  ],
+                ),
+              )
+            else
+              const SizedBox.shrink(),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,

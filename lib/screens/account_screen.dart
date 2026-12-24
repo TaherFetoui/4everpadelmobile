@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/services/api_client.dart';
 import '../core/services/booking_cancellation.dart';
@@ -17,10 +18,144 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
+  static final Uri _privacyPolicyUri = Uri.parse(
+    'https://www.4everpadelsfax.com/privacy-policy.html',
+  );
+  static final Uri _accountDeletionUri = Uri.parse(
+    'https://www.4everpadelsfax.com/account-deletion.html',
+  );
+
   List<dynamic> _bookings = [];
   bool _loading = true;
+  bool _deletingAccount = false;
   String? _error;
   String? _flash;
+
+  Future<void> _openAccountPage(Uri uri) async {
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d’ouvrir cette page.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d’ouvrir cette page.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmAccountDeletion() async {
+    final passwordController = TextEditingController();
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: AppColors.dark,
+          title: Text(
+            'SUPPRIMER LE COMPTE ?',
+            style: AppTheme.displayFont(size: 24),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cette action est définitive. Les réservations et inscriptions à venir seront annulées. Les abonnements actifs seront arrêtés. Les informations nécessaires à la comptabilité peuvent rester anonymisées.',
+                style: AppTheme.bodyFont(color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                autofillHints: const [AutofillHints.password],
+                decoration: const InputDecoration(
+                  labelText: 'Mot de passe actuel',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Garder mon compte'),
+            ),
+            PadelButton(
+              label: 'Supprimer définitivement',
+              danger: true,
+              small: true,
+              onPressed: () => Navigator.pop(dialogContext, true),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      if (passwordController.text.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Saisissez votre mot de passe actuel.')),
+        );
+        return;
+      }
+
+      setState(() => _deletingAccount = true);
+      try {
+        await ApiClient.post('auth.php?action=delete_account', {
+          'password': passwordController.text,
+        }, token: widget.auth.token);
+        await widget.auth.logout();
+        if (!mounted) return;
+        context.go('/');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Votre compte a été supprimé.')),
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('$e')));
+        }
+      } finally {
+        if (mounted) setState(() => _deletingAccount = false);
+      }
+    } finally {
+      passwordController.dispose();
+    }
+  }
+
+  Widget _privacyAndDeletionLinks() => PadelCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('VOS DONNÉES', style: AppTheme.displayFont(size: 22)),
+        const SizedBox(height: 6),
+        Text(
+          'Consultez notre politique de confidentialité ou demandez la suppression de votre compte.',
+          style: AppTheme.bodyFont(color: AppColors.muted),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            TextButton.icon(
+              onPressed: () => _openAccountPage(_privacyPolicyUri),
+              icon: const Icon(Icons.privacy_tip_outlined),
+              label: const Text('Confidentialité'),
+            ),
+            TextButton.icon(
+              onPressed: _deletingAccount ? null : _confirmAccountDeletion,
+              icon: const Icon(Icons.person_remove_outlined),
+              label: Text(
+                _deletingAccount ? 'Suppression…' : 'Supprimer mon compte',
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   @override
   void initState() {
@@ -128,6 +263,21 @@ class _AccountScreenState extends State<AccountScreen> {
                   PadelButton(
                     label: 'Se connecter ↗',
                     onPressed: () => context.go('/connexion'),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: () => _openAccountPage(_privacyPolicyUri),
+                        child: const Text('Confidentialité'),
+                      ),
+                      TextButton(
+                        onPressed: () => _openAccountPage(_accountDeletionUri),
+                        child: const Text('Supprimer mon compte'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -262,6 +412,8 @@ class _AccountScreenState extends State<AccountScreen> {
                   ],
                 ),
                 const SizedBox(height: 24),
+                _privacyAndDeletionLinks(),
+                const SizedBox(height: 18),
                 if (widget.auth.subscription != null) ...[
                   PadelCard(
                     borderColor: AppColors.green,

@@ -61,7 +61,7 @@ class _NewsScreenState extends State<NewsScreen> {
       AdminSummaryItem(label:'Publications',value:'${posts.length}',icon:Icons.article_outlined),
       AdminSummaryItem(label:'Publiées',value:'${posts.where(published).length}',icon:Icons.public_outlined,color:AppColors.green),
       AdminSummaryItem(label:'Brouillons',value:'${posts.where((p)=>!published(p)).length}',icon:Icons.edit_note_outlined,color:AppColors.muted),
-    ]),
+    ]) else const SizedBox.shrink(),
     const SizedBox(height:14),
     PadelCard(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       SizedBox(width:280,child:TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(isDense:true,prefixIcon:Icon(Icons.search),hintText:'Rechercher une publication'))),

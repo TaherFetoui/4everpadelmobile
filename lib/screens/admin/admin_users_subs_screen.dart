@@ -655,7 +655,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                   color: AppColors.red,
                 ),
               ],
-            ),
+            )
+          else
+            const SizedBox.shrink(),
           const SizedBox(height: 14),
           PadelCard(
             child: Column(
@@ -1491,7 +1493,9 @@ class _AdminSubscriptionsScreenState extends State<AdminSubscriptionsScreen> {
                   color: AppColors.muted,
                 ),
               ],
-            ),
+            )
+          else
+            const SizedBox.shrink(),
           const SizedBox(height: 14),
           PadelCard(
             child: Column(

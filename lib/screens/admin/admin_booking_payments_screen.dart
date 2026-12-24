@@ -972,7 +972,9 @@ class _AdminBookingScreenState extends State<AdminBookingScreen> {
               _msg!,
               style: TextStyle(color: theme.colorScheme.error),
             ),
-          ),
+          )
+        else
+          const SizedBox.shrink(),
         if (!_typeChosen) ...[
           if (_courtId != null && _startTime != null)
             Padding(
@@ -1079,6 +1081,7 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
   Map<String, dynamic>? _activeBooking;
   List<dynamic> _players = [];
   bool _loading = true;
+  bool _hasLoaded = false;
   BookingPaymentFilter _filter = BookingPaymentFilter.all;
 
   @override
@@ -1134,10 +1137,14 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
           _bookings = res['bookings'] ?? [];
         }
         _loading = false;
+        _hasLoaded = true;
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _hasLoaded = true;
+      });
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.toString())));
     }
@@ -1604,6 +1611,8 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
                   ),
           ),
         ),
+        if (_loading)
+          LinearProgressIndicator(color: AppColors.gold),
         const SizedBox(height: 10),
         Wrap(
           spacing: 8,
@@ -1711,7 +1720,7 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
               ],
             ),
             const SizedBox(height: 18),
-            if (_loading)
+            if (_loading && !_hasLoaded)
               Center(
                 child: Padding(
                   padding: EdgeInsets.all(40),
@@ -1960,6 +1969,8 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen> {
               )
             else
               _bookingOverview(),
+            if (_loading && _hasLoaded && _activeBooking != null)
+              LinearProgressIndicator(color: AppColors.gold),
           ],
         ),
       ),

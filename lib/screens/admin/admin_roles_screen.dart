@@ -277,9 +277,14 @@ class _AdminRolesScreenState extends State<AdminRolesScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (loading || busy) const LinearProgressIndicator(),
+          if (loading || busy)
+            const LinearProgressIndicator()
+          else
+            const SizedBox.shrink(),
           if (error != null)
-            Text(error!, style: TextStyle(color: theme.colorScheme.error)),
+            Text(error!, style: TextStyle(color: theme.colorScheme.error))
+          else
+            const SizedBox.shrink(),
           Wrap(
             spacing: 12,
             runSpacing: 12,

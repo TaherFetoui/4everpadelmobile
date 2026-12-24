@@ -87,6 +87,7 @@ class _AdminReservationsScreenState extends State<AdminReservationsScreen> {
   }
 
   Future<void> _delete(int id) async {
+    if (!widget.auth.canCancelReservations) return;
     if (!await confirmReservationDeletion(context) || !mounted) return;
     try {
       await ApiClient.post('admin.php?action=cancel_booking', {'booking_id': id}, token: widget.auth.token);
@@ -267,7 +268,7 @@ class _AdminReservationsScreenState extends State<AdminReservationsScreen> {
                   Wrap(spacing: 7, runSpacing: 8, children: [
                     PadelButton(label: 'Paiements', icon: Icons.payments_outlined, secondary: true, small: true,
                         onPressed: () => context.go('/admin/paiement?booking_id=$id')),
-                    if (active) PadelButton(label: 'Supprimer', icon: Icons.delete_outline_rounded,
+                    if (active && widget.auth.canCancelReservations) PadelButton(label: 'Supprimer', icon: Icons.delete_outline_rounded,
                         small: true, danger: true, onPressed: () => _delete(id)),
                   ]),
                 ]),

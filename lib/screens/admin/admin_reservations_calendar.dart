@@ -149,6 +149,7 @@ class _AdminReservationsCalendarState extends State<AdminReservationsCalendar> {
   }
 
   Future<void> _deleteBooking(int id) async {
+    if (!widget.auth.canCancelReservations) return;
     if (!await confirmReservationDeletion(context) || !mounted) return;
     try {
       await ApiClient.post('admin.php?action=cancel_booking',
@@ -577,7 +578,9 @@ class _AdminReservationsCalendarState extends State<AdminReservationsCalendar> {
                   tooltip: 'Supprimer la réservation',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-                  onPressed: () => _deleteBooking(id),
+                  onPressed: widget.auth.canCancelReservations
+                      ? () => _deleteBooking(id)
+                      : null,
                   icon: Icon(Icons.delete_outline_rounded,
                     color: AppColors.red, size: 18),
                 ),
