@@ -627,12 +627,16 @@ class _AccountScreenState extends State<AccountScreen> {
             style: AppTheme.bodyFont(size: 11.5, color: AppColors.muted),
           ),
           const SizedBox(height: 4),
-          Text(
-            val,
-            style: AppTheme.displayFont(
-              size: 32,
-              color: AppColors.gold,
-              height: 1.0,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              val,
+              style: AppTheme.displayFont(
+                size: 32,
+                color: AppColors.gold,
+                height: 1.0,
+              ),
             ),
           ),
         ],

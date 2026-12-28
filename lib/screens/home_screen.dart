@@ -431,8 +431,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _buildHeroCard(BuildContext context, bool isWide, double w) {
     final userName = widget.auth.user?['full_name']?.toString();
-    final titleSize = isWide
+    final titleSize = w >= 1100
         ? 86.0
+        : isWide
+        ? 68.0
         : w < 360
         ? 44.0
         : 48.0;
@@ -906,7 +908,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 '✓ ${p.f2}',
                 style: AppTheme.bodyFont(size: 12.5, color: AppColors.muted),
               ),
-            const Spacer(),
+            if (!isWide) const Spacer(),
             const Divider(height: 14),
             Text(
               '📍 Accueil du club',
@@ -951,17 +953,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         else if (mapped.isEmpty)
           const SizedBox.shrink()
         else if (isWide)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: mapped.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              crossAxisSpacing: 14,
-              mainAxisSpacing: 14,
-              mainAxisExtent: 460,
-            ),
-            itemBuilder: (_, i) => buildPackCard(mapped[i]),
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = box.maxWidth >= 1060 ? 4 : 2;
+              const spacing = 14.0;
+              final cardWidth = (box.maxWidth - (cols - 1) * spacing) / cols;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: [
+                  for (final item in mapped)
+                    SizedBox(width: cardWidth, child: buildPackCard(item)),
+                ],
+              );
+            },
           )
         else
           SizedBox(

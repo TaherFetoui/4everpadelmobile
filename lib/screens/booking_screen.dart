@@ -454,128 +454,140 @@ class _BookingScreenState extends State<BookingScreen> {
       );
     }
     final cols = w >= 720 ? 2 : 1;
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: _courts.length,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: cols,
-        crossAxisSpacing: 14,
-        mainAxisSpacing: 14,
-        mainAxisExtent: 340,
-      ),
-      itemBuilder: (_, i) {
-        final c = _courts[i];
-        final slots = List<dynamic>.from(c['slots'] ?? []);
-        final cId = int.tryParse('${c['id']}') ?? 0;
-
-        return PadelCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    (c['name'] ?? '').toString().toUpperCase(),
-                    style: AppTheme.displayFont(size: 25),
-                  ),
-                  Text(
-                    'Tarif selon horaire',
-                    style: AppTheme.bodyFont(
-                      size: 13,
-                      color: AppColors.gold,
-                      weight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+    return LayoutBuilder(
+      builder: (context, box) {
+        const spacing = 14.0;
+        final cardWidth = (box.maxWidth - (cols - 1) * spacing) / cols;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final c in _courts)
+              SizedBox(
+                width: cardWidth,
+                child: _buildCourtCard(c),
               ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: GridView.builder(
-                  itemCount: slots.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 7,
-                    mainAxisSpacing: 7,
-                    mainAxisExtent: 52,
-                  ),
-                  itemBuilder: (_, j) {
-                    final s = slots[j];
-                    final price = double.tryParse('${s['price_tnd']}');
-                    final avail = s['available'] == true && price != null;
-                    final start = s['start'].toString();
-                    final end = s['end'].toString();
-                    final selected =
-                        _selectedCourtId == cId && _selectedStart == start;
+          ],
+        );
+      },
+    );
+  }
 
-                    return InkWell(
-                      onTap: avail
-                          ? () => setState(() {
-                              _selectedCourtId = cId;
-                              _selectedCourtName = c['name'].toString();
-                              _selectedCourtPrice = price;
-                              _selectedStart = start;
-                              _selectedEnd = end;
-                            })
-                          : null,
-                      borderRadius: BorderRadius.circular(7),
-                      child: Container(
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppColors.gold
-                              : avail
-                              ? AppColors.adaptive(
-                                  const Color(0xFF0D3265),
-                                  const Color(0xFFE4EEFC),
-                                )
-                              : AppColors.adaptive(
-                                  const Color(0x330D3265),
-                                  const Color(0xFFEFF4FA),
-                                ),
-                          borderRadius: BorderRadius.circular(7),
-                          border: Border.all(
-                            color: selected
-                                ? AppColors.gold
-                                : AppColors.adaptive(
-                                    const Color(0xFF39659A),
-                                    const Color(0xFFA6C4E8),
-                                  ),
-                          ),
-                        ),
-                        child: Text(
-                          '$start\n${s['closure_reason'] != null
-                              ? 'Fermé'
-                              : price == null
-                              ? '—'
-                              : '${price.toStringAsFixed(0)} DT'}',
-                          textAlign: TextAlign.center,
-                          style:
-                              AppTheme.bodyFont(
-                                size: 12,
-                                color: selected
-                                    ? AppColors.onAccent
-                                    : avail
-                                    ? AppColors.white
-                                    : AppColors.muted.withValues(alpha: 0.35),
-                                weight: FontWeight.w800,
-                              ).copyWith(
-                                decoration: avail
-                                    ? null
-                                    : TextDecoration.lineThrough,
-                              ),
-                        ),
-                      ),
-                    );
-                  },
+  Widget _buildCourtCard(dynamic c) {
+    final slots = List<dynamic>.from(c['slots'] ?? []);
+    final cId = int.tryParse('${c['id']}') ?? 0;
+
+    return PadelCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  (c['name'] ?? '').toString().toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.displayFont(size: 25),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Tarif selon horaire',
+                style: AppTheme.bodyFont(
+                  size: 13,
+                  color: AppColors.gold,
+                  weight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: slots.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 7,
+              mainAxisSpacing: 7,
+              mainAxisExtent: 52,
+            ),
+            itemBuilder: (_, j) {
+              final s = slots[j];
+              final price = double.tryParse('${s['price_tnd']}');
+              final avail = s['available'] == true && price != null;
+              final start = s['start'].toString();
+              final end = s['end'].toString();
+              final selected =
+                  _selectedCourtId == cId && _selectedStart == start;
+
+              return InkWell(
+                onTap: avail
+                    ? () => setState(() {
+                        _selectedCourtId = cId;
+                        _selectedCourtName = c['name'].toString();
+                        _selectedCourtPrice = price;
+                        _selectedStart = start;
+                        _selectedEnd = end;
+                      })
+                    : null,
+                borderRadius: BorderRadius.circular(7),
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.gold
+                        : avail
+                        ? AppColors.adaptive(
+                            const Color(0xFF0D3265),
+                            const Color(0xFFE4EEFC),
+                          )
+                        : AppColors.adaptive(
+                            const Color(0x330D3265),
+                            const Color(0xFFEFF4FA),
+                          ),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: selected
+                          ? AppColors.gold
+                          : AppColors.adaptive(
+                              const Color(0xFF39659A),
+                              const Color(0xFFA6C4E8),
+                            ),
+                    ),
+                  ),
+                  child: Text(
+                    '$start\n${s['closure_reason'] != null
+                        ? 'Fermé'
+                        : price == null
+                        ? '—'
+                        : '${price.toStringAsFixed(0)} DT'}',
+                    textAlign: TextAlign.center,
+                    style:
+                        AppTheme.bodyFont(
+                          size: 12,
+                          color: selected
+                              ? AppColors.onAccent
+                              : avail
+                              ? AppColors.white
+                              : AppColors.muted.withValues(alpha: 0.35),
+                          weight: FontWeight.w800,
+                        ).copyWith(
+                          decoration: avail
+                              ? null
+                              : TextDecoration.lineThrough,
+                        ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

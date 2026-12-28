@@ -53,7 +53,6 @@ class _ShopScreenState extends State<ShopScreen> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final w = MediaQuery.of(context).size.width;
-    final cols = w >= 980 ? 3 : (w >= 620 ? 2 : 1);
 
     return PortalShell(
       auth: widget.auth,
@@ -134,74 +133,85 @@ class _ShopScreenState extends State<ShopScreen> {
                     ),
                   )
                 else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _products.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      crossAxisSpacing: 16,
-                      mainAxisSpacing: 16,
-                      mainAxisExtent: 410,
-                    ),
-                    itemBuilder: (_, i) {
-                      final p = _products[i];
-                      final img = (p['image_path'] ?? '').toString();
-                      final price = double.tryParse('${p['price_tnd'] ?? 0}') ?? 0;
-                      return PadelCard(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (img.isNotEmpty)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.network(
-                                  ApiConfig.assetUrl(img),
-                                  height: 190,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => _placeholderImg(),
-                                ),
-                              )
-                            else
-                              _placeholderImg(),
-                            const SizedBox(height: 12),
-                            if ((p['category_name'] ?? '').toString().isNotEmpty) ...[
-                              PadelTag(p['category_name'].toString()),
-                              const SizedBox(height: 8),
-                            ],
-                            Text(
-                              (p['name'] ?? '').toString().toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTheme.displayFont(size: 25),
-                            ),
-                            const SizedBox(height: 6),
-                            Expanded(
-                              child: Text(
-                                (p['description'] ?? '').toString(),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTheme.bodyFont(size: 13, color: AppColors.muted),
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final count = box.maxWidth >= 980
+                          ? 3
+                          : (box.maxWidth >= 600 ? 2 : 1);
+                      const spacing = 16.0;
+                      final cardWidth = (box.maxWidth - (count - 1) * spacing) / count;
+                      return Wrap(
+                        spacing: spacing,
+                        runSpacing: spacing,
+                        children: [
+                          for (final p in _products)
+                            SizedBox(
+                              width: cardWidth,
+                              child: Builder(
+                                builder: (_) {
+                                  final img = (p['image_path'] ?? '').toString();
+                                  final price = double.tryParse('${p['price_tnd'] ?? 0}') ?? 0;
+                                  return PadelCard(
+                                    padding: const EdgeInsets.all(18),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (img.isNotEmpty)
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(10),
+                                            child: Image.network(
+                                              ApiConfig.assetUrl(img),
+                                              height: 190,
+                                              width: double.infinity,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => _placeholderImg(),
+                                            ),
+                                          )
+                                        else
+                                          _placeholderImg(),
+                                        const SizedBox(height: 12),
+                                        if ((p['category_name'] ?? '').toString().isNotEmpty) ...[
+                                          PadelTag(p['category_name'].toString()),
+                                          const SizedBox(height: 8),
+                                        ],
+                                        Text(
+                                          (p['name'] ?? '').toString().toUpperCase(),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTheme.displayFont(size: 25),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          (p['description'] ?? '').toString(),
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTheme.bodyFont(size: 13, color: AppColors.muted),
+                                        ),
+                                        const Divider(height: 16),
+                                        Wrap(
+                                          alignment: WrapAlignment.spaceBetween,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          children: [
+                                            Text(
+                                              '${price.toStringAsFixed(3)} TND',
+                                              style: AppTheme.displayFont(size: 24, color: AppColors.gold),
+                                            ),
+                                            Text(
+                                              'Stock : ${p['stock_quantity']} dispo',
+                                              style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                            const Divider(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '${price.toStringAsFixed(3)} TND',
-                                  style: AppTheme.displayFont(size: 24, color: AppColors.gold),
-                                ),
-                                Text(
-                                  'Stock : ${p['stock_quantity']} dispo',
-                                  style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                        ],
                       );
                     },
                   ),

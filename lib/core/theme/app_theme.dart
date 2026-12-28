@@ -227,12 +227,16 @@ class PadelButton extends StatelessWidget {
                   Icon(icon, size: small ? 15 : 18),
                   const SizedBox(width: 8),
                 ],
-                Text(
-                  label,
-                  style: AppTheme.bodyFont(
-                    size: small ? 12 : 13,
-                    color: fg,
-                    weight: FontWeight.w800,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.bodyFont(
+                      size: small ? 12 : 13,
+                      color: fg,
+                      weight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],

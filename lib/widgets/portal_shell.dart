@@ -45,6 +45,9 @@ class _PortalShellState extends State<PortalShell> {
   ];
 
   int get _currentIndex {
+    if (widget.activeRoute == '/rewards') {
+      return _tabs.indexWhere((t) => t.$2 == '/compte');
+    }
     final idx = _tabs.indexWhere((t) => t.$2 == widget.activeRoute);
     return idx < 0 ? 0 : idx;
   }
@@ -203,11 +206,14 @@ class _PortalShellState extends State<PortalShell> {
   }
 
   Widget _buildAppHeader(BuildContext context, bool isWide) {
+    final w = MediaQuery.sizeOf(context).width;
+    final compactMobile = w < 420;
+    final showBrandText = w >= 1180;
     return SafeArea(
       bottom: false,
       child: Container(
         height: 68,
-        padding: EdgeInsets.symmetric(horizontal: isWide ? 36 : 16),
+        padding: EdgeInsets.symmetric(horizontal: isWide ? 24 : (compactMobile ? 10 : 16)),
         decoration: BoxDecoration(
           color: AppColors.headerBg,
           border: Border(bottom: BorderSide(color: Color(0x28F1BD05))),
@@ -221,11 +227,11 @@ class _PortalShellState extends State<PortalShell> {
                 children: [
                   Image.asset(
                     'assets/images/logo.png',
-                    height: 42,
+                    height: compactMobile ? 36 : 42,
                     fit: BoxFit.contain,
                   ),
-                  const SizedBox(width: 10),
-                  if (isWide)
+                  if (showBrandText) ...[
+                    const SizedBox(width: 10),
                     Text(
                       '4EVER PADEL',
                       style: AppTheme.displayFont(
@@ -234,14 +240,36 @@ class _PortalShellState extends State<PortalShell> {
                         letterSpacing: 0.5,
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
-            const Spacer(),
             if (isWide) ...[
-              ..._tabs.map((t) => _navTab(context, t.$1, t.$2, t.$4)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ..._tabs.map((t) => _navTab(context, t.$1, t.$2, t.$4)),
+                        _navTab(context, 'Récompenses', '/rewards', Icons.card_giftcard),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(width: 8),
-            ],
+            ] else
+              const Spacer(),
+            if (!isWide)
+              IconButton(
+                tooltip: 'Récompenses',
+                onPressed: () => context.go('/rewards'),
+                icon: const Icon(Icons.card_giftcard_outlined),
+              ),
             IconButton(
               tooltip: 'Changer le thème',
               onPressed: toggleAdminTheme,
@@ -383,7 +411,7 @@ class _PortalShellState extends State<PortalShell> {
   ) {
     final active = widget.activeRoute == route;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: TextButton.icon(
         onPressed: () => context.go(route),
         style: TextButton.styleFrom(
@@ -391,7 +419,7 @@ class _PortalShellState extends State<PortalShell> {
               ? AppColors.gold.withValues(alpha: 0.14)
               : Colors.transparent,
           foregroundColor: active ? AppColors.gold : AppColors.muted,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -443,10 +471,7 @@ class AdminShell extends StatelessWidget {
     ('Tournois', '/admin/tournois', Icons.emoji_events_outlined),
     ('Actualités', '/admin/actualites', Icons.article_outlined),
     ('Réglages', '/admin/reglages', Icons.settings_outlined),
-    if (!kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS))
-      ('Récompenses', '/admin/rewards', Icons.card_giftcard),
+    ('Récompenses', '/admin/rewards', Icons.card_giftcard),
     ('Rôles & accès', '/admin/roles', Icons.admin_panel_settings_outlined),
   ];
 
