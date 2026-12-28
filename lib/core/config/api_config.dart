@@ -23,4 +23,8 @@ class ApiConfig {
     final origin = Uri.parse(baseUrl).origin;
     return '$origin/$clean';
   }
+
+  static Uri get privacyPolicyUri => Uri.parse(assetUrl('privacy-policy.html'));
+
+  static Uri get accountDeletionUri => Uri.parse(assetUrl('account-deletion.html'));
 }

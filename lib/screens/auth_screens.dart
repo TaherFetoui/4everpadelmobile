@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../core/config/api_config.dart';
 import '../core/services/api_client.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/portal_shell.dart';
@@ -184,6 +186,16 @@ class _LoginScreenState extends State<LoginScreen> {
               style: AppTheme.bodyFont(size: 13, color: AppColors.gold),
             ),
           ),
+          TextButton(
+            onPressed: () => launchUrl(
+              ApiConfig.privacyPolicyUri,
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(
+              'Politique de confidentialité ↗',
+              style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
+            ),
+          ),
         ],
       ),
     );
@@ -250,21 +262,136 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  Future<bool> _showConsentDialog() async {
+    bool accepted = false;
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.dark,
+          title: Text(
+            'CONSENTEMENT & DONNÉES COLLECTÉES',
+            style: AppTheme.displayFont(size: 22),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pour créer votre compte 4EVER PADEL (géré par Forever Software), nous collectons et traitons les données suivantes :',
+                  style: AppTheme.bodyFont(size: 13, color: AppColors.muted),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '• Nom, adresse e-mail, numéro de téléphone et mot de passe : pour créer et gérer votre compte.\n'
+                  '• Jetons et points de fidélité : liés à votre compte.\n'
+                  '• Identifiant de notification : pour vous envoyer des notifications (via Google Firebase).\n'
+                  '• Caméra : utilisée uniquement pour scanner les QR codes de fidélité.',
+                  style: AppTheme.bodyFont(size: 12.5, height: 1.5),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Vos données ne sont ni vendues ni utilisées à des fins publicitaires. Vous pouvez supprimer votre compte à tout moment dans l’application ou via contact@4everpadelsfax.com.',
+                  style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => launchUrl(
+                      ApiConfig.privacyPolicyUri,
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: Text(
+                      'Lire la politique de confidentialité',
+                      style: AppTheme.bodyFont(
+                        size: 12.5,
+                        color: AppColors.gold,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                CheckboxListTile(
+                  value: accepted,
+                  onChanged: (val) =>
+                      setDialogState(() => accepted = val ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  activeColor: AppColors.gold,
+                  title: Text(
+                    'J’accepte la collecte et l’utilisation de mes données conformément à la politique de confidentialité.',
+                    style: AppTheme.bodyFont(size: 12.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Annuler'),
+            ),
+            PadelButton(
+              label: 'Accepter et créer',
+              small: true,
+              onPressed: accepted
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+    return result == true;
+  }
+
   Future<void> _submit() async {
-    if (_passCtrl.text != _confirmCtrl.text) {
+    final name = _nameCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final phone = _phoneCtrl.text.trim();
+    final password = _passCtrl.text;
+    if (name.length < 3) {
+      setState(() => _error = 'Saisissez votre nom complet (3 caractères min.).');
+      return;
+    }
+    if (!email.contains('@') || !email.contains('.')) {
+      setState(() => _error = 'Saisissez une adresse e-mail valide.');
+      return;
+    }
+    if (phone.isEmpty) {
+      setState(() => _error = 'Saisissez votre numéro de téléphone.');
+      return;
+    }
+    if (password.length < 10) {
+      setState(
+        () => _error = 'Le mot de passe doit contenir au moins 10 caractères.',
+      );
+      return;
+    }
+    if (password != _confirmCtrl.text) {
       setState(() => _error = 'Les deux mots de passe sont différents.');
       return;
     }
+
+    final consented = await _showConsentDialog();
+    if (!mounted || !consented) return;
+
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final body = await _withOnboardingProfile(widget.auth, {
-        'name': _nameCtrl.text.trim(),
-        'email': _emailCtrl.text.trim(),
-        'phone': _phoneCtrl.text.trim(),
-        'password': _passCtrl.text,
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'password': password,
       });
       final res = await ApiClient.post('auth.php?action=register', body);
       await widget.auth.setSession(
@@ -387,6 +514,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
             child: Text(
               'Déjà inscrit ? Se connecter',
               style: AppTheme.bodyFont(size: 13, color: AppColors.gold),
+            ),
+          ),
+          TextButton(
+            onPressed: () => launchUrl(
+              ApiConfig.privacyPolicyUri,
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(
+              'Politique de confidentialité ↗',
+              style: AppTheme.bodyFont(size: 12, color: AppColors.muted),
             ),
           ),
         ],

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/config/api_config.dart';
 import '../core/services/api_client.dart';
 import '../core/services/booking_cancellation.dart';
 import '../core/theme/app_theme.dart';
@@ -18,12 +19,8 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  static final Uri _privacyPolicyUri = Uri.parse(
-    'https://www.4everpadelsfax.com/privacy-policy.html',
-  );
-  static final Uri _accountDeletionUri = Uri.parse(
-    'https://www.4everpadelsfax.com/account-deletion.html',
-  );
+  static Uri get _privacyPolicyUri => ApiConfig.privacyPolicyUri;
+  static Uri get _accountDeletionUri => ApiConfig.accountDeletionUri;
 
   List<dynamic> _bookings = [];
   bool _loading = true;

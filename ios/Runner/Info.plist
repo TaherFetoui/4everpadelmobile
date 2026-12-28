@@ -4,6 +4,10 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Scanner les QR codes de fidélité 4EVER PADEL.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Sélectionner des images pour les actualités, coachs et récompenses 4EVER PADEL.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

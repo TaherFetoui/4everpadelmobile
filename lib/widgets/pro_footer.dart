@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/config/api_config.dart';
 import '../core/theme/app_theme.dart';
 
 /// Responsive, accessible home-page footer; all links lead somewhere real.
@@ -122,6 +123,34 @@ class ProFooter extends StatelessWidget {
                           _link(context, 'Réserver un terrain', '/reserver'),
                           _link(context, 'Boutique', '/boutique'),
                           _link(context, 'Mon espace', '/compte'),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => _open(ApiConfig.privacyPolicyUri),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.muted,
+                                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 0),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: Text('Politique de confidentialité ↗',
+                                  style: AppTheme.bodyFont(size: 13, color: AppColors.muted)),
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => _open(ApiConfig.accountDeletionUri),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.muted,
+                                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 0),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: Text('Suppression de compte ↗',
+                                  style: AppTheme.bodyFont(size: 13, color: AppColors.muted)),
+                            ),
+                          ),
                         ],
                       ),
                     ),
