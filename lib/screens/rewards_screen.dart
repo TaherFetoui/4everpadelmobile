@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -104,6 +103,41 @@ class _RewardsScreenState extends State<RewardsScreen> {
     );
     if (code == null || !mounted) return;
     if (await mutate('claim', {'code': code}) != null) {
+      message('+1 point ajouté à votre solde !');
+    }
+  }
+
+  Future<void> enterCode() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Entrer un code Rewards'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'Code QR fourni par le club',
+            hintText: '4EVER-RW:…',
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Valider'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    if (await mutate('claim', {'code': code.trim()}) != null) {
       message('+1 point ajouté à votre solde !');
     }
   }
@@ -853,6 +887,15 @@ class _RewardsScreenState extends State<RewardsScreen> {
           ),
         ),
 
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: busy ? null : enterCode,
+            icon: const Icon(Icons.keyboard_alt_outlined),
+            label: const Text('Entrer un code sans scanner'),
+          ),
+        ),
+
         // Active / past vouchers
         if (vouchers.isNotEmpty) ...[
           const SizedBox(height: 22),
@@ -1183,7 +1226,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     );
     return widget.admin
         ? AdminShell(auth: widget.auth, activeRoute: '/admin/rewards', title: 'Récompenses', child: content)
-        : PortalShell(auth: widget.auth, activeRoute: '/compte', child: content);
+        : PortalShell(auth: widget.auth, activeRoute: '/rewards', child: content);
   }
 }
 

@@ -97,20 +97,14 @@ GoRouter buildRouter(AuthState auth) {
           path: '/bienvenue',
           builder: (_, _) => MobileOnboardingScreen(auth: auth),
         ),
-      if (!kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS))
-        GoRoute(
-          path: '/rewards',
-          builder: (_, _) => RewardsScreen(auth: auth),
-        ),
-      if (!kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS))
-        GoRoute(
-          path: '/admin/rewards',
-          builder: (_, _) => RewardsScreen(auth: auth, admin: true),
-        ),
+      GoRoute(
+        path: '/rewards',
+        builder: (_, _) => RewardsScreen(auth: auth),
+      ),
+      GoRoute(
+        path: '/admin/rewards',
+        builder: (_, _) => RewardsScreen(auth: auth, admin: true),
+      ),
       GoRoute(
         path: '/admin/roles',
         builder: (_, _) => AdminRolesScreen(auth: auth),
